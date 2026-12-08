@@ -1,0 +1,18 @@
+{
+  "name": "Kanban R&D Produk & Tugas",
+  "short_name": "Kanban R&D",
+  "description": "Aplikasi Kanban Riset & Pengembangan Produk serta Manajemen Tugas dengan sinkronisasi real-time.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#F4F6F9",
+  "theme_color": "#2563EB",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

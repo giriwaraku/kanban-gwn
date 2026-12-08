@@ -1,0 +1,2996 @@
+(() => {
+  'use strict';
+
+  const WORKSPACE_STORAGE_KEY = 'kanban_workspace_v2';
+  const LEGACY_PRODUCTS_KEY = 'kanban_rnd_products_v1';
+  const LEGACY_BRANDS_KEY = 'kanban_rnd_brands_v1';
+
+  const STATUS_META = {
+    on_track: { label: 'On Track', className: 'status-on_track' },
+    perlu_perhatian: { label: 'Perlu Perhatian', className: 'status-perlu_perhatian' },
+    blocker: { label: 'Blocker', className: 'status-blocker' },
+    done: { label: 'Done', className: 'status-done' },
+    cancel: { label: 'Cancel', className: 'status-cancel' }
+  };
+
+  // Cloud / Auth State
+  let isCloudMode = false;
+  let fbAuth = null;
+  let fbDb = null;
+  let cloudUnsubscribers = [];
+  let currentUser = {
+    email: 'local@device',
+    name: 'Mode Lokal',
+    role: 'super_user',
+    allowedBoards: []
+  };
+
+  // Workspace State
+  let workspace = null;
+  let activeView = 'kanban'; // 'kanban' | 'dashboard'
+  let activeBrand = 'ALL';
+  let activeStatus = 'all';
+  let searchQuery = '';
+  let draggedProductId = null;
+  let modalDriveLinks = [];
+  let selectedNewBrandColor = 'purple';
+  let selectedNewColumnColor = '#6366F1';
+  let quickBrandCallback = null;
+
+  // DOM Elements: Auth & Shell
+  const elAuthGateScreen = document.getElementById('authGateScreen');
+  const elAppShell = document.getElementById('appShell');
+  const elAuthScreenTitle = document.getElementById('authScreenTitle');
+  const elAuthScreenSubtitle = document.getElementById('authScreenSubtitle');
+  const elAuthAlertBox = document.getElementById('authAlertBox');
+  const elBtnGoogleSignIn = document.getElementById('btnGoogleSignIn');
+  const elBtnAuthSignOut = document.getElementById('btnAuthSignOut');
+
+  const elUserAvatarInitial = document.getElementById('userAvatarInitial');
+  const elUserDisplayName = document.getElementById('userDisplayName');
+  const elUserRoleTag = document.getElementById('userRoleTag');
+  const elBtnSignOutTop = document.getElementById('btnSignOutTop');
+
+  // DOM Elements: Header & Views
+  const elWorkspaceTitle = document.getElementById('workspaceTitle');
+  const elWorkspaceSubtitle = document.getElementById('workspaceSubtitle');
+  const elBtnRenameWorkspace = document.getElementById('btnRenameWorkspace');
+
+  const elBoardContainer = document.getElementById('boardContainer');
+  const elDashboardContainer = document.getElementById('dashboardContainer');
+  const elDashboardContent = document.getElementById('dashboardContent');
+  const elTabKanban = document.getElementById('tabKanban');
+  const elTabDashboard = document.getElementById('tabDashboard');
+
+  // Multi-board Switcher
+  const elBoardTabsList = document.getElementById('boardTabsList');
+  const elBtnRenameActiveBoard = document.getElementById('btnRenameActiveBoard');
+  const elBtnNewBoardModal = document.getElementById('btnNewBoardModal');
+
+  const elBoard = document.getElementById('kanbanBoard');
+  const elBrandFilters = document.getElementById('brandFilterGroup');
+  const elSearchInput = document.getElementById('searchInput');
+  const elSearchClear = document.getElementById('searchClearBtn');
+  const elStatusFilter = document.getElementById('statusFilter');
+  const elSummaryPills = document.getElementById('summaryPills');
+  const elSaveIndicatorText = document.getElementById('saveIndicatorText');
+
+  // Backup Dropdown & Topbar
+  const elBtnOpenTeamModal = document.getElementById('btnOpenTeamModal');
+  const elBtnOpenColumnModal = document.getElementById('btnOpenColumnModal');
+  const elBackupDropdown = document.getElementById('backupDropdown');
+  const elBackupMenuBtn = document.getElementById('backupMenuBtn');
+  const elBtnExportJson = document.getElementById('btnExportJson');
+  const elBtnExportCsv = document.getElementById('btnExportCsv');
+  const elBtnImportTrigger = document.getElementById('btnImportTrigger');
+  const elBtnResetData = document.getElementById('btnResetData');
+  const elImportFileInput = document.getElementById('importFileInput');
+  const elBtnNewProduct = document.getElementById('btnNewProduct');
+
+  // Product Modal Elements
+  const elModalBackdrop = document.getElementById('productModalBackdrop');
+  const elModalTitle = document.getElementById('modalTitle');
+  const elModalStageBadge = document.getElementById('modalStageBadge');
+  const elBtnCloseModal = document.getElementById('btnCloseModal');
+  const elBtnCancelModal = document.getElementById('btnCancelModal');
+  const elBtnDeleteProduct = document.getElementById('btnDeleteProduct');
+  const elBtnDuplicateProduct = document.getElementById('btnDuplicateProduct');
+  const elProductForm = document.getElementById('productForm');
+
+  // Form Fields
+  const fId = document.getElementById('fieldId');
+  const fName = document.getElementById('fieldName');
+  const fBrand = document.getElementById('fieldBrand');
+  const fColumn = document.getElementById('fieldColumn');
+  const fStatus = document.getElementById('fieldStatus');
+  const fTargetLaunch = document.getElementById('fieldTargetLaunch');
+  const fPic = document.getElementById('fieldPic');
+  const fShortNote = document.getElementById('fieldShortNote');
+  const fBlockerNote = document.getElementById('fieldBlockerNote');
+  const fDescription = document.getElementById('fieldDescription');
+  const fProgressNotes = document.getElementById('fieldProgressNotes');
+  const fHpp = document.getElementById('fieldHpp');
+  const fSellingPrice = document.getElementById('fieldSellingPrice');
+  const fEvaluationNotes = document.getElementById('fieldEvaluationNotes');
+  const elBtnQuickAddBrand = document.getElementById('btnQuickAddBrand');
+
+  // Finance Preview
+  const elMarginPreview = document.getElementById('marginPreview');
+  const elMarginNominal = document.getElementById('marginNominal');
+  const elMarginPercent = document.getElementById('marginPercent');
+
+  // Drive Links
+  const elDriveLinksList = document.getElementById('driveLinksList');
+  const elDriveLinkCountBadge = document.getElementById('driveLinkCountBadge');
+  const elNewLinkLabel = document.getElementById('newLinkLabel');
+  const elNewLinkUrl = document.getElementById('newLinkUrl');
+  const elBtnAddDriveLink = document.getElementById('btnAddDriveLink');
+  const elLinkPresetChips = document.getElementById('linkPresetChips');
+
+  // Brand Manager Modal Elements
+  const elBtnOpenBrandModal = document.getElementById('btnOpenBrandModal');
+  const elBrandModalBackdrop = document.getElementById('brandModalBackdrop');
+  const elBrandModalBoardBadge = document.getElementById('brandModalBoardBadge');
+  const elBtnCloseBrandModal = document.getElementById('btnCloseBrandModal');
+  const elBtnDoneBrandModal = document.getElementById('btnDoneBrandModal');
+  const elBrandForm = document.getElementById('brandForm');
+  const elNewBrandName = document.getElementById('newBrandName');
+  const elBrandColorSwatches = document.getElementById('brandColorSwatches');
+  const elBrandManageList = document.getElementById('brandManageList');
+  const elBrandTotalCount = document.getElementById('brandTotalCount');
+
+  // Column Manager Modal Elements
+  const elColumnModalBackdrop = document.getElementById('columnModalBackdrop');
+  const elColumnModalBoardBadge = document.getElementById('columnModalBoardBadge');
+  const elBtnCloseColumnModal = document.getElementById('btnCloseColumnModal');
+  const elBtnDoneColumnModal = document.getElementById('btnDoneColumnModal');
+  const elColumnForm = document.getElementById('columnForm');
+  const elNewColumnTitle = document.getElementById('newColumnTitle');
+  const elColumnColorSwatches = document.getElementById('columnColorSwatches');
+  const elColumnManageList = document.getElementById('columnManageList');
+  const elColumnTotalCount = document.getElementById('columnTotalCount');
+
+  // Board Modal Elements
+  const elBoardModalBackdrop = document.getElementById('boardModalBackdrop');
+  const elBoardModalTitle = document.getElementById('boardModalTitle');
+  const elBtnCloseBoardModal = document.getElementById('btnCloseBoardModal');
+  const elBtnCancelBoardModal = document.getElementById('btnCancelBoardModal');
+  const elBoardForm = document.getElementById('boardForm');
+  const elBoardFormMode = document.getElementById('boardFormMode');
+  const elBoardEditId = document.getElementById('boardEditId');
+  const elBoardNameInput = document.getElementById('boardNameInput');
+  const elBoardDescInput = document.getElementById('boardDescInput');
+  const elBoardTemplateWrapper = document.getElementById('boardTemplateWrapper');
+  const elBoardTemplateSelect = document.getElementById('boardTemplateSelect');
+  const elBtnDeleteBoard = document.getElementById('btnDeleteBoard');
+  const elBtnSaveBoard = document.getElementById('btnSaveBoard');
+
+  // Team Modal Elements
+  const elTeamModalBackdrop = document.getElementById('teamModalBackdrop');
+  const elBtnCloseTeamModal = document.getElementById('btnCloseTeamModal');
+  const elBtnDoneTeamModal = document.getElementById('btnDoneTeamModal');
+  const elTeamLocalNotice = document.getElementById('teamLocalNotice');
+  const elTeamForm = document.getElementById('teamForm');
+  const elTeamEditOriginalEmail = document.getElementById('teamEditOriginalEmail');
+  const elTeamFormHeading = document.getElementById('teamFormHeading');
+  const elTeamNameInput = document.getElementById('teamNameInput');
+  const elTeamEmailInput = document.getElementById('teamEmailInput');
+  const elTeamRoleSelect = document.getElementById('teamRoleSelect');
+  const elTeamAllowedBoardsWrap = document.getElementById('teamAllowedBoardsWrap');
+  const elTeamBoardCheckboxes = document.getElementById('teamBoardCheckboxes');
+  const elBtnTeamSubmit = document.getElementById('btnTeamSubmit');
+  const elBtnTeamCancelEdit = document.getElementById('btnTeamCancelEdit');
+  const elTeamMembersList = document.getElementById('teamMembersList');
+  const elTeamTotalCount = document.getElementById('teamTotalCount');
+
+  const elToastContainer = document.getElementById('toastContainer');
+
+  // ================= HELPERS =================
+  function isSuperUser() {
+    return currentUser && currentUser.role === 'super_user';
+  }
+
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function generateId(prefix = 'id') {
+    return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  }
+
+  function deepClone(obj) {
+    return JSON.parse(JSON.stringify(obj));
+  }
+
+  function getVisibleBoards() {
+    if (!workspace || !Array.isArray(workspace.boards)) return [];
+    if (isSuperUser()) return workspace.boards;
+    const allowed = new Set(currentUser.allowedBoards || []);
+    return workspace.boards.filter((b) => allowed.has(b.id));
+  }
+
+  function getActiveBoard() {
+    const visible = getVisibleBoards();
+    if (visible.length === 0) return null;
+    let found = visible.find((b) => b.id === workspace.activeBoardId);
+    if (!found) {
+      found = visible[0];
+      workspace.activeBoardId = found.id;
+    }
+    return found;
+  }
+
+  function getActiveColumns() {
+    const b = getActiveBoard();
+    return b ? b.columns : [];
+  }
+
+  function getActiveProducts() {
+    const b = getActiveBoard();
+    return b ? b.products : [];
+  }
+
+  function getActiveBrands() {
+    const board = getActiveBoard();
+    if (!board) return [];
+    if (!Array.isArray(board.brands) || board.brands.length === 0) {
+      board.brands = getDefaultBrandsForBoard(board.id);
+    }
+    return board.brands;
+  }
+
+  function getDefaultBrandsForBoard(boardIdOrTemplate) {
+    if (boardIdOrTemplate === 'board-rnd' || boardIdOrTemplate === 'rnd') {
+      return deepClone(window.DEFAULT_BRANDS || [{ name: 'NOVAMOS', color: 'blue' }]);
+    }
+    return deepClone(
+      window.DEFAULT_TASK_CATEGORIES || [
+        { name: 'MARKETING', color: 'blue' },
+        { name: 'TIM & KOORDINASI', color: 'purple' },
+        { name: 'ADMINISTRASI', color: 'cyan' },
+        { name: 'PRIORITAS', color: 'rose' }
+      ]
+    );
+  }
+
+  function getColumnById(colId, cols = getActiveColumns()) {
+    return cols.find((c) => c.id === colId) || cols[0];
+  }
+
+  function getColumnProgress(colId, cols = getActiveColumns()) {
+    if (colId === 'cancel') return 0;
+    if (colId === 'done') return 100;
+    const workflowCols = cols.filter((c) => c.id !== 'done' && c.id !== 'cancel');
+    const idx = workflowCols.findIndex((c) => c.id === colId);
+    if (idx === -1) return 0;
+    const total = workflowCols.length;
+    if (total === 1) return 50;
+    return Math.round(14 + (idx / (total - 1)) * 78);
+  }
+
+  function getProductProgress(product, cols = getActiveColumns()) {
+    if (product.status === 'cancel' || product.columnId === 'cancel') return 0;
+    if (product.status === 'done' || product.columnId === 'done') return 100;
+    return getColumnProgress(product.columnId, cols);
+  }
+
+  function formatRupiah(num) {
+    if (num === null || num === undefined || num === '' || Number.isNaN(Number(num))) return '—';
+    const n = Number(num);
+    const sign = n < 0 ? '-' : '';
+    return `${sign}Rp ${Math.abs(Math.round(n)).toLocaleString('id-ID')}`;
+  }
+
+  function calculateMargin(hpp, sellingPrice) {
+    const h = Number(hpp);
+    const p = Number(sellingPrice);
+    if (!hpp && !sellingPrice) return null;
+    if (Number.isNaN(h) || Number.isNaN(p) || p <= 0) return null;
+    const nominal = p - h;
+    const percent = (nominal / p) * 100;
+    return { nominal, percent };
+  }
+
+  function formatDateId(dateStr) {
+    if (!dateStr) return '';
+    const d = new Date(`${dateStr}T00:00:00`);
+    if (Number.isNaN(d.getTime())) return dateStr;
+    return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+  }
+
+  function getLaunchCountdown(dateStr, status) {
+    if (!dateStr) return null;
+    if (status === 'done' || status === 'cancel') return { text: formatDateId(dateStr), cls: '' };
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const target = new Date(`${dateStr}T00:00:00`);
+    if (Number.isNaN(target.getTime())) return null;
+    const diffDays = Math.round((target - today) / (1000 * 60 * 60 * 24));
+    const formatted = formatDateId(dateStr);
+    if (diffDays < 0) return { text: `${formatted} (lewat ${Math.abs(diffDays)}h)`, cls: 'date-overdue' };
+    if (diffDays === 0) return { text: `${formatted} (Hari ini)`, cls: 'date-soon' };
+    if (diffDays <= 14) return { text: `${formatted} (${diffDays}h lagi)`, cls: 'date-soon' };
+    return { text: `${formatted} (${diffDays}h)`, cls: '' };
+  }
+
+  function getBrandColorStyle(brandName, boardBrands = getActiveBrands()) {
+    const key = String(brandName || '').trim().toUpperCase();
+    const found = boardBrands.find((b) => b.name === key);
+    const presets = window.BRAND_COLOR_PRESETS || [];
+    const preset =
+      presets.find((p) => p.id === (found ? found.color : '')) ||
+      presets[0] || { bg: '#EDE9FE', text: '#6D28D9' };
+    return `background:${preset.bg};color:${preset.text};`;
+  }
+
+  function normalizeUrl(rawUrl) {
+    const trimmed = String(rawUrl || '').trim();
+    if (!trimmed) return '';
+    if (/^https?:\/\//i.test(trimmed)) return trimmed;
+    return `https://${trimmed}`;
+  }
+
+  function showToast(message, type = 'default') {
+    const toast = document.createElement('div');
+    toast.className = `toast ${type !== 'default' ? type : ''}`;
+    toast.textContent = message;
+    elToastContainer.appendChild(toast);
+    setTimeout(() => {
+      toast.style.opacity = '0';
+      toast.style.transform = 'translateY(6px)';
+      toast.style.transition = 'all 0.2s ease';
+      setTimeout(() => toast.remove(), 220);
+    }, 2600);
+  }
+
+  function getTemplateColumns(templateKey) {
+    if (templateKey === 'rnd') return deepClone(window.KANBAN_COLUMNS || []);
+    if (templateKey === 'minimal') {
+      return [
+        { id: 'plan', title: 'Rencana', shortTitle: 'Rencana', color: '#6366F1', bgTint: '#EEF2FF', description: '' },
+        { id: 'doing', title: 'Dikerjakan', shortTitle: 'Dikerjakan', color: '#0EA5E9', bgTint: '#F0F9FF', description: '' },
+        { id: 'done', title: 'Done (Selesai)', shortTitle: 'Done', color: '#059669', bgTint: '#D1FAE5', isTerminal: true, description: '' },
+        { id: 'cancel', title: 'Cancel (Dibatalkan)', shortTitle: 'Cancel', color: '#DC2626', bgTint: '#FEE2E2', isTerminal: true, description: '' }
+      ];
+    }
+    return deepClone(window.TASK_BOARD_COLUMNS || []);
+  }
+
+  function sanitizeColumn(col) {
+    const colorPresets = window.COLUMN_COLOR_PRESETS || [];
+    const matched = colorPresets.find((c) => c.id === col.color);
+    return {
+      id: String(col.id || generateId('col')),
+      title: String(col.title || 'Kolom Baru').trim(),
+      shortTitle: String(col.shortTitle || col.title || 'Kolom').trim(),
+      color: col.color || '#6366F1',
+      bgTint: col.bgTint || (matched ? matched.bgTint : '#EEF2FF'),
+      isTerminal: Boolean(col.isTerminal || col.id === 'done' || col.id === 'cancel'),
+      description: String(col.description || '').trim()
+    };
+  }
+
+  function sanitizeProduct(item, cols) {
+    const validColIds = new Set(cols.map((c) => c.id));
+    const fallbackCol = cols[0] ? cols[0].id : 'ideation';
+    const colId = validColIds.has(item.columnId) ? item.columnId : fallbackCol;
+
+    let rawStatus = item.status === 'selesai' ? 'done' : item.status;
+    let statusKey = STATUS_META[rawStatus] ? rawStatus : 'on_track';
+    if (colId === 'done') statusKey = 'done';
+    if (colId === 'cancel') statusKey = 'cancel';
+
+    const links = Array.isArray(item.driveLinks)
+      ? item.driveLinks
+          .filter((l) => l && l.url)
+          .map((l) => ({
+            id: l.id || generateId('lnk'),
+            label: String(l.label || 'Dokumen Drive').trim(),
+            url: normalizeUrl(l.url)
+          }))
+      : [];
+
+    return {
+      id: item.id || generateId('prod'),
+      brand: String(item.brand || 'UMUM').trim().toUpperCase(),
+      name: String(item.name || 'Item Tanpa Nama').trim(),
+      columnId: colId,
+      pic: String(item.pic || '').trim(),
+      shortNote: String(item.shortNote || '').trim(),
+      targetLaunch: String(item.targetLaunch || '').trim(),
+      status: statusKey,
+      blockerNote: String(item.blockerNote || '').trim(),
+      description: String(item.description || '').trim(),
+      progressNotes: String(item.progressNotes || '').trim(),
+      hpp: item.hpp === '' || item.hpp === null || item.hpp === undefined ? null : Number(item.hpp),
+      sellingPrice:
+        item.sellingPrice === '' || item.sellingPrice === null || item.sellingPrice === undefined
+          ? null
+          : Number(item.sellingPrice),
+      driveLinks: links,
+      evaluationNotes: String(item.evaluationNotes || '').trim(),
+      updatedBy: String(item.updatedBy || '').trim(),
+      createdAt: item.createdAt || new Date().toISOString(),
+      updatedAt: item.updatedAt || new Date().toISOString()
+    };
+  }
+
+  function sanitizeBoard(b, idx = 0) {
+    const cols =
+      Array.isArray(b.columns) && b.columns.length > 0
+        ? b.columns.map(sanitizeColumn)
+        : getTemplateColumns('task').map(sanitizeColumn);
+    const prods = Array.isArray(b.products) ? b.products.map((p) => sanitizeProduct(p, cols)) : [];
+    const boardBrands =
+      Array.isArray(b.brands) && b.brands.length > 0
+        ? b.brands.map((br) => ({
+            name: String(br.name).trim().toUpperCase(),
+            color: br.color || 'purple'
+          }))
+        : getDefaultBrandsForBoard(b.id);
+
+    const boardObj = {
+      id: String(b.id || generateId('board')),
+      name: String(b.name || 'Papan Kanban').trim(),
+      description: String(b.description || '').trim(),
+      order: typeof b.order === 'number' ? b.order : idx,
+      brands: boardBrands,
+      columns: cols,
+      products: prods,
+      updatedAt: b.updatedAt || new Date().toISOString()
+    };
+    boardObj.products.forEach((p) => ensureBrandExists(p.brand, boardObj));
+    return boardObj;
+  }
+
+  function buildDefaultWorkspace(initialRndProducts = null, initialBrands = null) {
+    const rndCols = deepClone(window.KANBAN_COLUMNS || []).map(sanitizeColumn);
+    const taskCols = deepClone(window.TASK_BOARD_COLUMNS || []).map(sanitizeColumn);
+    const rawProds = initialRndProducts || deepClone(window.INITIAL_PRODUCTS || []);
+    const sanitizedProds = rawProds.map((p) => sanitizeProduct(p, rndCols));
+    const rndBrands =
+      initialBrands && initialBrands.length > 0 ? initialBrands : getDefaultBrandsForBoard('board-rnd');
+    const taskBrands = getDefaultBrandsForBoard('board-tasks');
+
+    const cfg = window.FIREBASE_APP_CONFIG || {};
+    const defaultUsers = [];
+    if (cfg.initialSuperUserEmail) {
+      defaultUsers.push({
+        email: cfg.initialSuperUserEmail.trim().toLowerCase(),
+        name: cfg.initialSuperUserName || 'Super User',
+        role: 'super_user',
+        allowedBoards: [],
+        addedAt: new Date().toISOString()
+      });
+    }
+
+    return {
+      workspaceName: 'Kanban R&D Produk',
+      workspaceSubtitle: 'Pipeline Riset & Pengembangan Produk',
+      activeBoardId: 'board-rnd',
+      users: defaultUsers,
+      boards: [
+        {
+          id: 'board-rnd',
+          name: 'R&D Produk',
+          description: 'Pipeline Riset & Pengembangan Produk',
+          order: 0,
+          brands: rndBrands,
+          columns: rndCols,
+          products: sanitizedProds,
+          updatedAt: new Date().toISOString()
+        },
+        {
+          id: 'board-tasks',
+          name: 'Tugas Lainnya',
+          description: 'Daftar tugas operasional, koordinasi tim, & pekerjaan lainnya',
+          order: 1,
+          brands: taskBrands,
+          columns: taskCols,
+          products: [],
+          updatedAt: new Date().toISOString()
+        }
+      ]
+    };
+  }
+
+  function ensureBrandExists(brandName, targetBoard = getActiveBoard()) {
+    if (!targetBoard) return;
+    const normalized = String(brandName || '').trim().toUpperCase();
+    if (!normalized) return;
+    if (!Array.isArray(targetBoard.brands)) {
+      targetBoard.brands = getDefaultBrandsForBoard(targetBoard.id);
+    }
+    if (!targetBoard.brands.some((b) => b.name === normalized)) {
+      const presets = window.BRAND_COLOR_PRESETS || [{ id: 'purple' }];
+      const nextColor = presets[targetBoard.brands.length % presets.length].id;
+      targetBoard.brands.push({ name: normalized, color: nextColor });
+    }
+  }
+
+  // ================= LOCAL STORAGE & MIGRATION =================
+  function loadLocalWorkspace() {
+    try {
+      const raw = localStorage.getItem(WORKSPACE_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.boards) && parsed.boards.length > 0) {
+          const legacyGlobalBrands =
+            Array.isArray(parsed.brands) && parsed.brands.length > 0
+              ? parsed.brands.map((br) => ({
+                  name: String(br.name).trim().toUpperCase(),
+                  color: br.color || 'purple'
+                }))
+              : null;
+
+          parsed.boards = parsed.boards.map((b, idx) => {
+            if (!Array.isArray(b.brands) || b.brands.length === 0) {
+              if (b.id === 'board-rnd' && legacyGlobalBrands) b.brands = deepClone(legacyGlobalBrands);
+              else if (b.id === 'board-tasks' || !b.products || b.products.length === 0)
+                b.brands = getDefaultBrandsForBoard('board-tasks');
+              else b.brands = legacyGlobalBrands ? deepClone(legacyGlobalBrands) : getDefaultBrandsForBoard('task');
+            }
+            return sanitizeBoard(b, idx);
+          });
+
+          delete parsed.brands;
+          parsed.users = Array.isArray(parsed.users) ? parsed.users : [];
+          parsed.workspaceName = String(parsed.workspaceName || 'Kanban R&D Produk').trim();
+          parsed.workspaceSubtitle = String(parsed.workspaceSubtitle || 'Pipeline Riset & Pengembangan Produk').trim();
+          return parsed;
+        }
+      }
+    } catch (err) {
+      console.warn('Gagal membaca workspace lokal:', err);
+    }
+
+    let legacyProds = null;
+    let legacyBrands = null;
+    try {
+      const rawLegacyProds = localStorage.getItem(LEGACY_PRODUCTS_KEY);
+      if (rawLegacyProds) {
+        const parsed = JSON.parse(rawLegacyProds);
+        if (Array.isArray(parsed)) legacyProds = parsed;
+      }
+      const rawLegacyBrands = localStorage.getItem(LEGACY_BRANDS_KEY);
+      if (rawLegacyBrands) {
+        const parsed = JSON.parse(rawLegacyBrands);
+        if (Array.isArray(parsed) && parsed.length > 0) legacyBrands = parsed;
+      }
+    } catch (err) {
+      console.warn('Gagal migrasi data lama:', err);
+    }
+
+    return buildDefaultWorkspace(legacyProds, legacyBrands);
+  }
+
+  function updateSaveStatus(label) {
+    if (!elSaveIndicatorText) return;
+    if (label) {
+      elSaveIndicatorText.textContent = label;
+      return;
+    }
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, '0');
+    const mm = String(now.getMinutes()).padStart(2, '0');
+    elSaveIndicatorText.textContent = isCloudMode ? `Tersinkron Cloud ${hh}:${mm}` : `Tersimpan ${hh}:${mm}`;
+  }
+
+  function saveLocalCache() {
+    try {
+      localStorage.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify(workspace));
+    } catch (err) {
+      console.warn('Gagal menyimpan cache lokal:', err);
+    }
+  }
+
+  // Unified save helpers (works seamlessly for both Local Mode and Firebase Cloud Mode)
+  async function persistBoard(board) {
+    if (!board) return;
+    board.updatedAt = new Date().toISOString();
+    saveLocalCache();
+    if (!isCloudMode || !fbDb) {
+      updateSaveStatus();
+      return;
+    }
+    try {
+      updateSaveStatus('Menyimpan ke Cloud...');
+      await fbDb.collection('boards').doc(board.id).set(deepClone(board));
+      updateSaveStatus();
+    } catch (err) {
+      console.error('Gagal menyimpan papan ke Firestore:', err);
+      showToast('Gagal sinkron ke Cloud. Cek koneksi internet Anda.', 'error');
+    }
+  }
+
+  async function persistWorkspaceMeta() {
+    saveLocalCache();
+    if (!isCloudMode || !fbDb) {
+      updateSaveStatus();
+      return;
+    }
+    try {
+      await fbDb.collection('app_meta').doc('workspace').set(
+        {
+          workspaceName: workspace.workspaceName,
+          workspaceSubtitle: workspace.workspaceSubtitle,
+          updatedAt: new Date().toISOString()
+        },
+        { merge: true }
+      );
+      updateSaveStatus();
+    } catch (err) {
+      console.error('Gagal menyimpan metadata workspace:', err);
+      showToast('Gagal menyimpan nama Kanban ke Cloud.', 'error');
+    }
+  }
+
+  async function deleteBoardFromCloud(boardId) {
+    saveLocalCache();
+    if (!isCloudMode || !fbDb) {
+      updateSaveStatus();
+      return;
+    }
+    try {
+      await fbDb.collection('boards').doc(boardId).delete();
+      updateSaveStatus();
+    } catch (err) {
+      console.error('Gagal menghapus papan di Firestore:', err);
+      showToast('Gagal menghapus papan di Cloud.', 'error');
+    }
+  }
+
+  async function persistUserRecord(userObj) {
+    saveLocalCache();
+    if (!isCloudMode || !fbDb) {
+      updateSaveStatus();
+      return;
+    }
+    try {
+      await fbDb.collection('users').doc(userObj.email.toLowerCase()).set(deepClone(userObj));
+      updateSaveStatus();
+    } catch (err) {
+      console.error('Gagal menyimpan akun tim:', err);
+      showToast('Gagal menyimpan akun ke Cloud.', 'error');
+    }
+  }
+
+  async function deleteUserRecord(email) {
+    saveLocalCache();
+    if (!isCloudMode || !fbDb) {
+      updateSaveStatus();
+      return;
+    }
+    try {
+      await fbDb.collection('users').doc(email.toLowerCase()).delete();
+      updateSaveStatus();
+    } catch (err) {
+      console.error('Gagal menghapus akun tim:', err);
+      showToast('Gagal menghapus akun di Cloud.', 'error');
+    }
+  }
+
+  // ================= FIREBASE CLOUD & AUTH =================
+  function hasValidFirebaseConfig() {
+    const cfg = window.FIREBASE_APP_CONFIG && window.FIREBASE_APP_CONFIG.firebaseConfig;
+    return Boolean(cfg && cfg.apiKey && cfg.projectId && cfg.authDomain && typeof firebase !== 'undefined');
+  }
+
+  function clearCloudListeners() {
+    cloudUnsubscribers.forEach((unsub) => {
+      try {
+        unsub();
+      } catch (_) {}
+    });
+    cloudUnsubscribers = [];
+  }
+
+  function showAuthScreen(alertMsg = '', showSignOut = false) {
+    elAppShell.hidden = true;
+    elAuthGateScreen.hidden = false;
+    if (alertMsg) {
+      elAuthAlertBox.textContent = alertMsg;
+      elAuthAlertBox.hidden = false;
+    } else {
+      elAuthAlertBox.hidden = true;
+    }
+    elBtnAuthSignOut.hidden = !showSignOut;
+    elBtnGoogleSignIn.hidden = showSignOut;
+  }
+
+  function showMainApp() {
+    elAuthGateScreen.hidden = true;
+    elAppShell.hidden = false;
+    document.body.classList.toggle('role-limited', !isSuperUser());
+    renderUserProfile();
+    renderAll();
+  }
+
+  function renderUserProfile() {
+    const name = currentUser.name || currentUser.email || 'Pengguna';
+    elUserDisplayName.textContent = name;
+    elUserAvatarInitial.textContent = name.charAt(0).toUpperCase();
+    elUserRoleTag.textContent = isSuperUser() ? 'Super User' : 'Tim';
+    elUserRoleTag.classList.toggle('role-user', !isSuperUser());
+    elBtnSignOutTop.hidden = !isCloudMode;
+  }
+
+  async function bootstrapCloudWorkspaceIfNeeded(fbUser) {
+    const metaRef = fbDb.collection('app_meta').doc('workspace');
+    const metaSnap = await metaRef.get();
+    if (metaSnap.exists) return false;
+
+    const email = (fbUser.email || '').toLowerCase();
+    const cfg = window.FIREBASE_APP_CONFIG || {};
+    const expectedOwner = (cfg.initialSuperUserEmail || '').trim().toLowerCase();
+    if (expectedOwner && email !== expectedOwner) {
+      throw new Error(
+        `Workspace belum diinisialisasi. Login pertama harus menggunakan email Super User (${expectedOwner}).`
+      );
+    }
+
+    // Ambil data lokal saat ini (jika ada) agar migrasi ke cloud 100% mulus
+    const seed = loadLocalWorkspace();
+    const ownerName = cfg.initialSuperUserName || fbUser.displayName || email.split('@')[0];
+    const ownerUser = {
+      email,
+      name: ownerName,
+      role: 'super_user',
+      allowedBoards: [],
+      addedAt: new Date().toISOString()
+    };
+
+    const batch = fbDb.batch();
+    batch.set(metaRef, {
+      workspaceName: seed.workspaceName,
+      workspaceSubtitle: seed.workspaceSubtitle,
+      ownerEmail: email,
+      createdAt: new Date().toISOString()
+    });
+    batch.set(fbDb.collection('users').doc(email), ownerUser);
+
+    (seed.users || []).forEach((u) => {
+      if (u && u.email && u.email.toLowerCase() !== email) {
+        batch.set(fbDb.collection('users').doc(u.email.toLowerCase()), {
+          email: u.email.toLowerCase(),
+          name: u.name || u.email,
+          role: u.role === 'super_user' ? 'super_user' : 'user',
+          allowedBoards: Array.isArray(u.allowedBoards) ? u.allowedBoards : [],
+          addedAt: u.addedAt || new Date().toISOString()
+        });
+      }
+    });
+
+    seed.boards.forEach((b, idx) => {
+      const cleanBoard = sanitizeBoard(b, idx);
+      batch.set(fbDb.collection('boards').doc(cleanBoard.id), cleanBoard);
+    });
+
+    await batch.commit();
+    return true;
+  }
+
+  function startCloudListeners() {
+    clearCloudListeners();
+
+    // 1. Metadata Workspace
+    const unsubMeta = fbDb
+      .collection('app_meta')
+      .doc('workspace')
+      .onSnapshot(
+        (doc) => {
+          if (doc.exists) {
+            const d = doc.data();
+            workspace.workspaceName = d.workspaceName || 'Kanban R&D Produk';
+            workspace.workspaceSubtitle = d.workspaceSubtitle || 'Pipeline Riset & Pengembangan Produk';
+            renderWorkspaceHeader();
+          }
+        },
+        (err) => console.warn('Meta snapshot error:', err)
+      );
+    cloudUnsubscribers.push(unsubMeta);
+
+    // 2. Super User: listen semua users & semua boards
+    if (isSuperUser()) {
+      const unsubUsers = fbDb.collection('users').onSnapshot(
+        (snap) => {
+          workspace.users = snap.docs.map((d) => d.data());
+          const me = workspace.users.find((u) => u.email === currentUser.email);
+          if (me) {
+            currentUser = { ...currentUser, ...me };
+            renderUserProfile();
+          }
+          if (!elTeamModalBackdrop.hidden) renderTeamMembersList();
+        },
+        (err) => console.warn('Users snapshot error:', err)
+      );
+      cloudUnsubscribers.push(unsubUsers);
+
+      const unsubBoards = fbDb.collection('boards').onSnapshot(
+        (snap) => {
+          const list = snap.docs.map((d, idx) => sanitizeBoard({ ...d.data(), id: d.id }, idx));
+          list.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+          workspace.boards = list;
+          saveLocalCache();
+          renderAll();
+          updateSaveStatus();
+        },
+        (err) => console.warn('Boards snapshot error:', err)
+      );
+      cloudUnsubscribers.push(unsubBoards);
+      return;
+    }
+
+    // 3. User Terbatas: listen profil sendiri & hanya boards yang ada di allowedBoards
+    const boardUnsubs = new Map();
+    const syncBoardSubscriptions = (allowedIds) => {
+      const allowedSet = new Set(allowedIds || []);
+      // Remove listeners for revoked boards
+      for (const [bId, unsub] of boardUnsubs.entries()) {
+        if (!allowedSet.has(bId)) {
+          unsub();
+          boardUnsubs.delete(bId);
+          workspace.boards = workspace.boards.filter((b) => b.id !== bId);
+        }
+      }
+      // Add listeners for newly allowed boards
+      allowedSet.forEach((bId) => {
+        if (boardUnsubs.has(bId)) return;
+        const u = fbDb
+          .collection('boards')
+          .doc(bId)
+          .onSnapshot(
+            (doc) => {
+              if (!doc.exists) {
+                workspace.boards = workspace.boards.filter((b) => b.id !== bId);
+              } else {
+                const clean = sanitizeBoard({ ...doc.data(), id: doc.id });
+                const idx = workspace.boards.findIndex((b) => b.id === bId);
+                if (idx >= 0) workspace.boards[idx] = clean;
+                else workspace.boards.push(clean);
+                workspace.boards.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+              }
+              renderAll();
+              updateSaveStatus();
+            },
+            (err) => console.warn(`Board ${bId} snapshot error:`, err)
+          );
+        boardUnsubs.set(bId, u);
+      });
+      if (allowedSet.size === 0) renderAll();
+    };
+
+    const unsubSelf = fbDb
+      .collection('users')
+      .doc(currentUser.email)
+      .onSnapshot(
+        (doc) => {
+          if (!doc.exists) {
+            clearCloudListeners();
+            showAuthScreen('Akses akun Anda telah dicabut oleh Super User.', true);
+            return;
+          }
+          const data = doc.data();
+          const roleChanged = data.role !== currentUser.role;
+          currentUser = { ...currentUser, ...data };
+          renderUserProfile();
+          if (roleChanged) {
+            document.body.classList.toggle('role-limited', !isSuperUser());
+            startCloudListeners();
+            return;
+          }
+          syncBoardSubscriptions(currentUser.allowedBoards || []);
+        },
+        (err) => console.warn('Self profile snapshot error:', err)
+      );
+
+    cloudUnsubscribers.push(unsubSelf);
+    cloudUnsubscribers.push(() => {
+      for (const unsub of boardUnsubs.values()) unsub();
+      boardUnsubs.clear();
+    });
+  }
+
+  function initFirebaseMode() {
+    isCloudMode = true;
+    const cfg = window.FIREBASE_APP_CONFIG.firebaseConfig;
+    if (!firebase.apps.length) {
+      firebase.initializeApp(cfg);
+    }
+    fbAuth = firebase.auth();
+    fbDb = firebase.firestore();
+
+    // Aktifkan offline persistence agar tetap cepat & tahan sinyal lemah di HP
+    fbDb.enablePersistence({ synchronizeTabs: true }).catch(() => {});
+
+    workspace = buildDefaultWorkspace();
+    workspace.boards = [];
+    workspace.users = [];
+
+    showAuthScreen('', false);
+
+    fbAuth.onAuthStateChanged(async (fbUser) => {
+      clearCloudListeners();
+      if (!fbUser) {
+        showAuthScreen('', false);
+        return;
+      }
+
+      const email = (fbUser.email || '').toLowerCase();
+      try {
+        await bootstrapCloudWorkspaceIfNeeded(fbUser);
+        const userSnap = await fbDb.collection('users').doc(email).get();
+        if (!userSnap.exists) {
+          showAuthScreen(
+            `Akun Google "${email}" belum terdaftar di tim. Silakan hubungi Super User agar email Anda ditambahkan ke daftar akses.`,
+            true
+          );
+          return;
+        }
+        const profile = userSnap.data();
+        currentUser = {
+          email,
+          name: profile.name || fbUser.displayName || email.split('@')[0],
+          role: profile.role === 'super_user' ? 'super_user' : 'user',
+          allowedBoards: Array.isArray(profile.allowedBoards) ? profile.allowedBoards : []
+        };
+        showMainApp();
+        startCloudListeners();
+      } catch (err) {
+        console.error('Auth error:', err);
+        showAuthScreen(`Gagal memuat data akun: ${err.message}`, true);
+      }
+    });
+  }
+
+  async function handleGoogleSignIn() {
+    if (!fbAuth) return;
+    const provider = new firebase.auth.GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    try {
+      await fbAuth.signInWithPopup(provider);
+    } catch (err) {
+      if (err && (err.code === 'auth/popup-blocked' || err.code === 'auth/operation-not-supported-in-this-environment')) {
+        await fbAuth.signInWithRedirect(provider);
+      } else if (err && err.code !== 'auth/popup-closed-by-user') {
+        showAuthScreen(`Gagal login Google: ${err.message}`, false);
+      }
+    }
+  }
+
+  async function handleSignOut() {
+    if (!fbAuth) return;
+    clearCloudListeners();
+    await fbAuth.signOut();
+  }
+
+  // ================= FILTERING =================
+  function getFilteredProducts() {
+    const prods = getActiveProducts();
+    const q = searchQuery.trim().toLowerCase();
+    return prods.filter((p) => {
+      if (activeBrand !== 'ALL' && p.brand !== activeBrand) return false;
+      if (activeStatus !== 'all' && p.status !== activeStatus) return false;
+      if (q) {
+        const haystack = [
+          p.name,
+          p.brand,
+          p.pic,
+          p.shortNote,
+          p.description,
+          p.progressNotes,
+          p.blockerNote,
+          p.evaluationNotes
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      return true;
+    });
+  }
+
+  // ================= VIEW SWITCHING =================
+  function setActiveView(viewName) {
+    activeView = viewName === 'dashboard' ? 'dashboard' : 'kanban';
+    elTabKanban.classList.toggle('active', activeView === 'kanban');
+    elTabKanban.setAttribute('aria-selected', String(activeView === 'kanban'));
+    elTabDashboard.classList.toggle('active', activeView === 'dashboard');
+    elTabDashboard.setAttribute('aria-selected', String(activeView === 'dashboard'));
+
+    elBoardContainer.hidden = activeView !== 'kanban';
+    elDashboardContainer.hidden = activeView !== 'dashboard';
+
+    if (activeView === 'dashboard') renderDashboard();
+    else renderBoard();
+  }
+
+  // ================= RENDERING =================
+  function renderWorkspaceHeader() {
+    const board = getActiveBoard();
+    elWorkspaceTitle.textContent = workspace.workspaceName;
+    elWorkspaceSubtitle.textContent = board ? board.description || workspace.workspaceSubtitle : workspace.workspaceSubtitle;
+    document.title = board ? `${workspace.workspaceName} — ${board.name}` : workspace.workspaceName;
+  }
+
+  function renderBoardTabs() {
+    const visible = getVisibleBoards();
+    elBoardTabsList.innerHTML = visible
+      .map((b) => {
+        const isActive = b.id === workspace.activeBoardId;
+        return `
+          <button type="button" class="board-tab-pill ${isActive ? 'active' : ''}" data-board-id="${escapeHtml(b.id)}" role="tab" aria-selected="${isActive}">
+            <span>${escapeHtml(b.name)}</span>
+            <span class="board-tab-count">${b.products.length}</span>
+          </button>
+        `;
+      })
+      .join('');
+  }
+
+  function renderAll() {
+    renderWorkspaceHeader();
+    renderBoardTabs();
+    renderBrandFilters();
+    renderSummaryPills();
+    populateColumnSelect();
+    populateBrandSelect();
+    if (activeView === 'dashboard') renderDashboard();
+    else renderBoard();
+  }
+
+  function renderBrandFilters() {
+    const prods = getActiveProducts();
+    const boardBrands = getActiveBrands();
+    if (activeBrand !== 'ALL' && !boardBrands.some((b) => b.name === activeBrand)) {
+      activeBrand = 'ALL';
+    }
+
+    let html = `
+      <button type="button" class="filter-pill ${activeBrand === 'ALL' ? 'active' : ''}" data-brand="ALL" role="tab" aria-selected="${activeBrand === 'ALL'}">
+        <span>Semua</span>
+        <span class="pill-count">${prods.length}</span>
+      </button>
+    `;
+
+    boardBrands.forEach((b) => {
+      const count = prods.filter((p) => p.brand === b.name).length;
+      const isActive = activeBrand === b.name;
+      html += `
+        <button type="button" class="filter-pill ${isActive ? 'active' : ''}" data-brand="${escapeHtml(b.name)}" role="tab" aria-selected="${isActive}">
+          <span>${escapeHtml(b.name)}</span>
+          <span class="pill-count">${count}</span>
+        </button>
+      `;
+    });
+
+    elBrandFilters.innerHTML = html;
+  }
+
+  function renderSummaryPills() {
+    const prods = getActiveProducts();
+    const filtered = getFilteredProducts();
+    const blockerCount = filtered.filter((p) => p.status === 'blocker').length;
+    const warnCount = filtered.filter((p) => p.status === 'perlu_perhatian').length;
+
+    let html = `<span class="summary-chip">Menampilkan ${filtered.length} dari ${prods.length} kartu</span>`;
+    if (blockerCount > 0) html += `<span class="summary-chip danger">🔴 ${blockerCount} Blocker</span>`;
+    if (warnCount > 0) html += `<span class="summary-chip warn">🟡 ${warnCount} Perhatian</span>`;
+    elSummaryPills.innerHTML = html;
+  }
+
+  function renderBoard() {
+    const board = getActiveBoard();
+    elBoard.innerHTML = '';
+
+    if (!board) {
+      elBoard.innerHTML = `
+        <div class="dash-panel" style="max-width:480px;margin:40px auto;text-align:center;">
+          <h3 style="margin:0 0 8px;">Belum Ada Papan yang Dibagikan</h3>
+          <p style="margin:0;color:var(--text-secondary);font-size:13.5px;">
+            Hubungi Super User untuk memberikan akses ke papan Kanban yang Anda perlukan.
+          </p>
+        </div>
+      `;
+      return;
+    }
+
+    const cols = board.columns;
+    const filtered = getFilteredProducts();
+
+    let stepNum = 0;
+    cols.forEach((col) => {
+      const colProducts = filtered.filter((p) => p.columnId === col.id);
+
+      const colEl = document.createElement('section');
+      let extraClass = '';
+      if (col.id === 'done') extraClass = ' column-done';
+      if (col.id === 'cancel') extraClass = ' column-cancel';
+      colEl.className = `kanban-column${extraClass}`;
+      colEl.dataset.columnId = col.id;
+      colEl.setAttribute('aria-label', col.title);
+
+      let stepBadgeContent;
+      if (col.id === 'done') stepBadgeContent = '✓';
+      else if (col.id === 'cancel') stepBadgeContent = '✕';
+      else {
+        stepNum += 1;
+        stepBadgeContent = String(stepNum);
+      }
+
+      colEl.innerHTML = `
+        <div class="column-header">
+          <div class="column-title-wrap">
+            <span class="column-step-num" style="background:${col.color}">${stepBadgeContent}</span>
+            <div class="column-title-text">
+              <h2 title="${escapeHtml(col.description || col.title)}">${escapeHtml(col.title)}</h2>
+            </div>
+          </div>
+          <div class="column-header-right">
+            <span class="column-count">${colProducts.length}</span>
+            <button type="button" class="col-add-btn" data-add-column="${escapeHtml(col.id)}" title="Tambah kartu ke kolom ini" aria-label="Tambah kartu ke ${escapeHtml(col.title)}">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+                <line x1="12" y1="5" x2="12" y2="19" />
+                <line x1="5" y1="12" x2="19" y2="12" />
+              </svg>
+            </button>
+          </div>
+        </div>
+        <div class="column-cards" data-column-cards="${escapeHtml(col.id)}"></div>
+      `;
+
+      const cardsContainer = colEl.querySelector('.column-cards');
+
+      if (colProducts.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'column-empty';
+        empty.textContent =
+          col.id === 'done'
+            ? 'Geser kartu yang sudah selesai ke sini.'
+            : col.id === 'cancel'
+              ? 'Geser kartu yang dibatalkan ke sini.'
+              : 'Belum ada kartu di kolom ini. Geser kartu ke sini atau klik +.';
+        cardsContainer.appendChild(empty);
+      } else {
+        colProducts.forEach((product) => {
+          cardsContainer.appendChild(createCardElement(product));
+        });
+      }
+
+      attachColumnDragEvents(colEl, cardsContainer, col.id);
+      elBoard.appendChild(colEl);
+    });
+
+    if (isSuperUser()) {
+      const addColBtn = document.createElement('button');
+      addColBtn.type = 'button';
+      addColBtn.className = 'add-column-ghost';
+      addColBtn.innerHTML = `
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        <span>Tambah / Kelola Kolom</span>
+      `;
+      addColBtn.addEventListener('click', openColumnModal);
+      elBoard.appendChild(addColBtn);
+    }
+  }
+
+  function createCardElement(product) {
+    const card = document.createElement('article');
+    card.className = `product-card${product.status === 'cancel' || product.columnId === 'cancel' ? ' card-cancelled' : ''}`;
+    card.draggable = true;
+    card.dataset.productId = product.id;
+    card.tabIndex = 0;
+
+    const statusInfo = STATUS_META[product.status] || STATUS_META.on_track;
+    const launchInfo = getLaunchCountdown(product.targetLaunch, product.status);
+    const margin = calculateMargin(product.hpp, product.sellingPrice);
+    const linkCount = product.driveLinks ? product.driveLinks.length : 0;
+
+    const notePreview = product.shortNote || product.description || '';
+    const showBlockerStrip =
+      product.blockerNote &&
+      (product.status === 'blocker' || product.status === 'perlu_perhatian' || product.status === 'cancel');
+
+    const blockerClass =
+      product.status === 'perlu_perhatian'
+        ? 'warn'
+        : product.status === 'cancel'
+          ? 'cancel-note'
+          : '';
+    const blockerIcon = product.status === 'blocker' ? '⛔' : product.status === 'cancel' ? '✕' : '⚠️';
+
+    card.innerHTML = `
+      <div class="card-top">
+        <span class="brand-badge" style="${getBrandColorStyle(product.brand)}">${escapeHtml(product.brand)}</span>
+        <span class="status-pill ${statusInfo.className}">
+          <span class="dot"></span>
+          <span>${escapeHtml(statusInfo.label)}</span>
+        </span>
+      </div>
+      <h3 class="card-title">${escapeHtml(product.name)}</h3>
+      ${notePreview ? `<p class="card-note">${escapeHtml(notePreview)}</p>` : ''}
+      ${
+        showBlockerStrip
+          ? `<div class="card-blocker-box ${blockerClass}">
+              <span>${blockerIcon}</span>
+              <span>${escapeHtml(product.blockerNote)}</span>
+            </div>`
+          : ''
+      }
+      <div class="card-meta">
+        <span class="meta-item meta-pic" title="PIC: ${escapeHtml(product.pic || 'Belum ditentukan')}">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          <span>${escapeHtml(product.pic || 'Belum ada PIC')}</span>
+        </span>
+        <div class="meta-badges">
+          ${
+            launchInfo
+              ? `<span class="mini-tag ${launchInfo.cls}" title="Target Launching / Deadline">
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                  ${escapeHtml(launchInfo.text)}
+                </span>`
+              : ''
+          }
+          ${
+            margin
+              ? `<span class="mini-tag margin-tag" title="Estimasi Margin: ${formatRupiah(margin.nominal)}">
+                  ${margin.percent.toFixed(0)}%
+                </span>`
+              : ''
+          }
+          ${
+            linkCount > 0
+              ? `<span class="mini-tag drive-tag" title="${linkCount} Link Google Drive">
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                  ${linkCount}
+                </span>`
+              : ''
+          }
+        </div>
+      </div>
+      ${product.updatedBy ? `<span class="card-updated-by">Update: ${escapeHtml(product.updatedBy)}</span>` : ''}
+    `;
+
+    card.addEventListener('click', () => openProductModal(product.id));
+    card.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        openProductModal(product.id);
+      }
+    });
+
+    card.addEventListener('dragstart', (e) => {
+      draggedProductId = product.id;
+      card.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', product.id);
+    });
+
+    card.addEventListener('dragend', () => {
+      draggedProductId = null;
+      card.classList.remove('dragging');
+      document.querySelectorAll('.kanban-column.drag-over').forEach((el) => el.classList.remove('drag-over'));
+    });
+
+    return card;
+  }
+
+  // ================= DASHBOARD RENDERING =================
+  function renderDashboard() {
+    const board = getActiveBoard();
+    if (!board) {
+      elDashboardContent.innerHTML =
+        '<div class="dash-panel" style="text-align:center;">Belum ada papan yang dibagikan untuk akun Anda.</div>';
+      return;
+    }
+
+    const cols = board.columns;
+    const filtered = getFilteredProducts();
+    const total = filtered.length;
+
+    const cancelled = filtered.filter((p) => p.status === 'cancel' || p.columnId === 'cancel');
+    const done = filtered.filter((p) => p.status === 'done' || p.columnId === 'done');
+    const activeProjects = filtered.filter(
+      (p) => p.status !== 'cancel' && p.columnId !== 'cancel' && p.status !== 'done' && p.columnId !== 'done'
+    );
+    const issues = filtered.filter(
+      (p) =>
+        p.status === 'blocker' ||
+        p.status === 'perlu_perhatian' ||
+        (p.blockerNote && p.status !== 'done' && p.status !== 'cancel')
+    );
+
+    const nonCancelled = filtered.filter((p) => p.status !== 'cancel' && p.columnId !== 'cancel');
+    const avgProgress =
+      nonCancelled.length > 0
+        ? Math.round(nonCancelled.reduce((sum, p) => sum + getProductProgress(p, cols), 0) / nonCancelled.length)
+        : 0;
+
+    const kpiHtml = `
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <span class="kpi-label">Total Projek (${escapeHtml(board.name)})</span>
+          <strong class="kpi-value">${total}</strong>
+          <span class="kpi-sub">${activeBrand === 'ALL' ? 'Semua Kategori/Brand' : activeBrand}</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Sedang Berjalan</span>
+          <strong class="kpi-value">${activeProjects.length}</strong>
+          <span class="kpi-sub">Aktif (tanpa Done &amp; Cancel)</span>
+        </div>
+        <div class="kpi-card kpi-progress">
+          <span class="kpi-label">Rata-rata Progres</span>
+          <strong class="kpi-value">${avgProgress}%</strong>
+          <span class="kpi-sub">Dari ${nonCancelled.length} projek aktif &amp; done</span>
+        </div>
+        <div class="kpi-card kpi-done">
+          <span class="kpi-label">Done (Selesai)</span>
+          <strong class="kpi-value">${done.length}</strong>
+          <span class="kpi-sub">Sudah tuntas</span>
+        </div>
+        <div class="kpi-card kpi-issue">
+          <span class="kpi-label">Kendala / Perhatian</span>
+          <strong class="kpi-value">${issues.length}</strong>
+          <span class="kpi-sub">Butuh tindak lanjut</span>
+        </div>
+        <div class="kpi-card kpi-cancel">
+          <span class="kpi-label">Cancel (Dibatalkan)</span>
+          <strong class="kpi-value">${cancelled.length}</strong>
+          <span class="kpi-sub">Dihentikan / arsip</span>
+        </div>
+      </div>
+    `;
+
+    const issuesHtml = `
+      <section class="dash-panel">
+        <div class="dash-panel-header">
+          <div>
+            <h3>Kendala &amp; Blocker Projek</h3>
+            <span class="dash-panel-sub">Klik kartu untuk membuka detail dan memperbarui penanganan kendala</span>
+          </div>
+          <span class="summary-chip ${issues.length > 0 ? 'danger' : ''}">${issues.length} projek</span>
+        </div>
+        ${
+          issues.length === 0
+            ? '<div class="empty-state-ok">✅ Tidak ada kendala atau blocker pada papan ini. Semua projek berjalan lancar!</div>'
+            : `<div class="issues-list">
+                ${issues
+                  .map((p) => {
+                    const col = getColumnById(p.columnId, cols);
+                    const isWarn = p.status !== 'blocker';
+                    const statusInfo = STATUS_META[p.status] || STATUS_META.perlu_perhatian;
+                    const noteText =
+                      p.blockerNote || p.shortNote || 'Belum ada catatan kendala tertulis. Klik untuk melengkapi.';
+                    return `
+                      <div class="issue-card ${isWarn ? 'issue-warn' : ''}" data-open-product="${escapeHtml(p.id)}">
+                        <div class="issue-card-top">
+                          <span class="brand-badge" style="${getBrandColorStyle(p.brand)}">${escapeHtml(p.brand)}</span>
+                          <span class="status-pill ${statusInfo.className}"><span class="dot"></span>${escapeHtml(statusInfo.label)}</span>
+                        </div>
+                        <h4>${escapeHtml(p.name)}</h4>
+                        <p>${isWarn ? '⚠️' : '⛔'} ${escapeHtml(noteText)}</p>
+                        <div class="issue-card-foot">
+                          <span>Tahap: <strong>${escapeHtml(col.shortTitle)}</strong> (${getProductProgress(p, cols)}%)</span>
+                          <span>PIC: ${escapeHtml(p.pic || '-')}</span>
+                        </div>
+                      </div>
+                    `;
+                  })
+                  .join('')}
+              </div>`
+        }
+      </section>
+    `;
+
+    const boardBrands = getActiveBrands();
+    const brandStatsHtml = boardBrands
+      .map((b) => {
+        if (activeBrand !== 'ALL' && b.name !== activeBrand) return '';
+        const bProds = filtered.filter((p) => p.brand === b.name);
+        const bNonCancel = bProds.filter((p) => p.status !== 'cancel' && p.columnId !== 'cancel');
+        const bAvg =
+          bNonCancel.length > 0
+            ? Math.round(bNonCancel.reduce((s, p) => s + getProductProgress(p, cols), 0) / bNonCancel.length)
+            : 0;
+        const bDone = bProds.filter((p) => p.status === 'done' || p.columnId === 'done').length;
+        const bIssues = bProds.filter((p) => p.status === 'blocker' || p.status === 'perlu_perhatian').length;
+        return `
+          <div class="brand-stat-item">
+            <div class="brand-stat-top">
+              <span class="brand-badge" style="${getBrandColorStyle(b.name, boardBrands)}">${escapeHtml(b.name)}</span>
+              <span class="brand-stat-meta">${bProds.length} projek · ${bDone} done${bIssues > 0 ? ` · ${bIssues} kendala` : ''}</span>
+            </div>
+            <div class="progress-row">
+              <div class="progress-bar-bg">
+                <div class="progress-bar-val" style="width:${bAvg}%;background:#2563EB"></div>
+              </div>
+              <span class="progress-pct-text">${bAvg}%</span>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    const brandPanelHtml = `
+      <section class="dash-panel">
+        <div class="dash-panel-header">
+          <div>
+            <h3>Progres per Brand / Kategori</h3>
+            <span class="dash-panel-sub">Rata-rata persentase penyelesaian di papan "${escapeHtml(board.name)}"</span>
+          </div>
+          ${
+            isSuperUser()
+              ? '<button type="button" class="btn btn-secondary btn-sm" id="dashManageBrandBtn">+ Kelola Brand</button>'
+              : ''
+          }
+        </div>
+        <div class="brand-stats-grid">${brandStatsHtml || '<div class="column-empty">Belum ada kategori.</div>'}</div>
+      </section>
+    `;
+
+    const sortedActiveProjects = [...activeProjects].sort(
+      (a, b) => getProductProgress(b, cols) - getProductProgress(a, cols)
+    );
+
+    const tableRowsHtml =
+      sortedActiveProjects.length === 0
+        ? `<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:24px;">Tidak ada projek aktif yang sedang berjalan pada filter ini.</td></tr>`
+        : sortedActiveProjects
+            .map((p) => {
+              const col = getColumnById(p.columnId, cols);
+              const pct = getProductProgress(p, cols);
+              const statusInfo = STATUS_META[p.status] || STATUS_META.on_track;
+              const issueText = p.blockerNote || p.shortNote || '—';
+              const hasBlocker = p.status === 'blocker' || p.status === 'perlu_perhatian';
+
+              return `
+                <tr data-open-product="${escapeHtml(p.id)}">
+                  <td>
+                    <span class="table-prod-name">${escapeHtml(p.name)}</span>
+                    <span class="table-prod-pic">PIC: ${escapeHtml(p.pic || '-')}</span>
+                  </td>
+                  <td><span class="brand-badge" style="${getBrandColorStyle(p.brand)}">${escapeHtml(p.brand)}</span></td>
+                  <td><span style="font-weight:600;color:var(--text-secondary)">${escapeHtml(col.title)}</span></td>
+                  <td class="progress-cell">
+                    <div class="progress-row">
+                      <div class="progress-bar-bg">
+                        <div class="progress-bar-val" style="width:${pct}%;background:${col.color}"></div>
+                      </div>
+                      <span class="progress-pct-text">${pct}%</span>
+                    </div>
+                  </td>
+                  <td>
+                    <span class="status-pill ${statusInfo.className}">
+                      <span class="dot"></span>${escapeHtml(statusInfo.label)}
+                    </span>
+                  </td>
+                  <td>
+                    <div class="table-issue-text ${hasBlocker ? 'has-blocker' : ''}">${escapeHtml(issueText)}</div>
+                  </td>
+                  <td style="white-space:nowrap;color:var(--text-secondary);font-size:12px;">
+                    ${p.targetLaunch ? escapeHtml(formatDateId(p.targetLaunch)) : '—'}
+                  </td>
+                </tr>
+              `;
+            })
+            .join('');
+
+    const tableHtml = `
+      <section class="dash-panel">
+        <div class="dash-panel-header">
+          <div>
+            <h3>Daftar Projek Aktif &amp; Persentase Progres</h3>
+            <span class="dash-panel-sub">Menampilkan projek yang sedang berjalan (projek Done &amp; Cancel disembunyikan)</span>
+          </div>
+          <span class="summary-chip">${sortedActiveProjects.length} projek aktif</span>
+        </div>
+        <div class="table-wrap">
+          <table class="projects-table">
+            <thead>
+              <tr>
+                <th>Nama Produk / Tugas</th>
+                <th>Brand / Kategori</th>
+                <th>Tahap Saat Ini</th>
+                <th>Progres</th>
+                <th>Status</th>
+                <th>Kendala / Catatan Terbaru</th>
+                <th>Target Launching</th>
+              </tr>
+            </thead>
+            <tbody>${tableRowsHtml}</tbody>
+          </table>
+        </div>
+      </section>
+    `;
+
+    elDashboardContent.innerHTML = kpiHtml + issuesHtml + brandPanelHtml + tableHtml;
+  }
+
+  // ================= DRAG & DROP =================
+  function attachColumnDragEvents(colEl, cardsContainer, targetColId) {
+    colEl.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      colEl.classList.add('drag-over');
+    });
+
+    colEl.addEventListener('dragleave', (e) => {
+      if (!colEl.contains(e.relatedTarget)) {
+        colEl.classList.remove('drag-over');
+      }
+    });
+
+    colEl.addEventListener('drop', (e) => {
+      e.preventDefault();
+      colEl.classList.remove('drag-over');
+
+      const productId = draggedProductId || e.dataTransfer.getData('text/plain');
+      if (!productId) return;
+
+      const board = getActiveBoard();
+      if (!board) return;
+      const prods = board.products;
+      const productIndex = prods.findIndex((p) => p.id === productId);
+      if (productIndex === -1) return;
+
+      const [movedProduct] = prods.splice(productIndex, 1);
+      const oldColId = movedProduct.columnId;
+      movedProduct.columnId = targetColId;
+      movedProduct.updatedAt = new Date().toISOString();
+      if (isCloudMode && currentUser.name) movedProduct.updatedBy = currentUser.name;
+
+      if (targetColId === 'done') movedProduct.status = 'done';
+      else if (targetColId === 'cancel') movedProduct.status = 'cancel';
+      else if (oldColId === 'done' || oldColId === 'cancel') {
+        if (movedProduct.status === 'done' || movedProduct.status === 'cancel') {
+          movedProduct.status = 'on_track';
+        }
+      }
+
+      const afterEl = getDragAfterElement(cardsContainer, e.clientY);
+      if (!afterEl) prods.push(movedProduct);
+      else {
+        const afterId = afterEl.dataset.productId;
+        const insertIdx = prods.findIndex((p) => p.id === afterId);
+        if (insertIdx === -1) prods.push(movedProduct);
+        else prods.splice(insertIdx, 0, movedProduct);
+      }
+
+      persistBoard(board);
+      renderAll();
+
+      if (oldColId !== targetColId) {
+        const colObj = getColumnById(targetColId);
+        showToast(`"${movedProduct.name}" dipindahkan ke ${colObj.title}`);
+      }
+    });
+  }
+
+  function getDragAfterElement(container, y) {
+    const draggableElements = [...container.querySelectorAll('.product-card:not(.dragging)')];
+    return draggableElements.reduce(
+      (closest, child) => {
+        const box = child.getBoundingClientRect();
+        const offset = y - box.top - box.height / 2;
+        if (offset < 0 && offset > closest.offset) return { offset, element: child };
+        return closest;
+      },
+      { offset: Number.NEGATIVE_INFINITY, element: null }
+    ).element;
+  }
+
+  // ================= PRODUCT MODAL LOGIC =================
+  function populateColumnSelect() {
+    const cols = getActiveColumns();
+    let idx = 0;
+    fColumn.innerHTML = cols
+      .map((c) => {
+        const prefix = c.id === 'done' ? '✓' : c.id === 'cancel' ? '✕' : `${++idx}.`;
+        return `<option value="${escapeHtml(c.id)}">${prefix} ${escapeHtml(c.title)}</option>`;
+      })
+      .join('');
+  }
+
+  function populateBrandSelect(selectedName = null) {
+    const boardBrands = getActiveBrands();
+    const currentVal = selectedName || fBrand.value;
+    fBrand.innerHTML = boardBrands
+      .map((b) => `<option value="${escapeHtml(b.name)}">${escapeHtml(b.name)}</option>`)
+      .join('');
+    if (currentVal && boardBrands.some((b) => b.name === currentVal)) {
+      fBrand.value = currentVal;
+    } else if (boardBrands.length > 0) {
+      fBrand.value = boardBrands[0].name;
+    }
+  }
+
+  function updateModalStageBadge(colId) {
+    const col = getColumnById(colId);
+    if (!col) return;
+    const pct = getColumnProgress(col.id);
+    elModalStageBadge.textContent = `${col.title} (${pct}%)`;
+    elModalStageBadge.style.background = col.bgTint;
+    elModalStageBadge.style.color = col.color;
+  }
+
+  function updateMarginPreview() {
+    const hppVal = fHpp.value.trim();
+    const priceVal = fSellingPrice.value.trim();
+    const res = calculateMargin(hppVal === '' ? null : Number(hppVal), priceVal === '' ? null : Number(priceVal));
+
+    elMarginPreview.classList.remove('good', 'medium', 'low');
+    if (!res) {
+      elMarginNominal.textContent = '—';
+      elMarginPercent.textContent = '—';
+      return;
+    }
+
+    elMarginNominal.textContent = formatRupiah(res.nominal);
+    elMarginPercent.textContent = `${res.percent.toFixed(1)}%`;
+
+    if (res.percent >= 40) elMarginPreview.classList.add('good');
+    else if (res.percent >= 20) elMarginPreview.classList.add('medium');
+    else elMarginPreview.classList.add('low');
+  }
+
+  function renderModalDriveLinks() {
+    elDriveLinkCountBadge.textContent = `${modalDriveLinks.length} link`;
+    if (modalDriveLinks.length === 0) {
+      elDriveLinksList.innerHTML =
+        '<div class="drive-link-empty">Belum ada link dokumen Google Drive. Tambahkan link riset, desain, atau uji sampel di bawah.</div>';
+      return;
+    }
+    elDriveLinksList.innerHTML = modalDriveLinks
+      .map(
+        (lnk) => `
+        <div class="drive-link-item" data-link-id="${escapeHtml(lnk.id)}">
+          <div class="drive-link-info">
+            <span class="drive-link-label">${escapeHtml(lnk.label)}</span>
+            <span class="drive-link-url" title="${escapeHtml(lnk.url)}">${escapeHtml(lnk.url)}</span>
+          </div>
+          <div class="drive-link-actions">
+            <a href="${escapeHtml(lnk.url)}" target="_blank" rel="noopener noreferrer" class="btn-open-link" title="Buka di tab baru">
+              <span>Buka</span>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+            </a>
+            <button type="button" class="btn-remove-link" data-remove-link="${escapeHtml(lnk.id)}" title="Hapus link" aria-label="Hapus link">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
+        </div>
+      `
+      )
+      .join('');
+  }
+
+  function openProductModal(productId = null, defaultColumnId = null) {
+    const board = getActiveBoard();
+    if (!board) return;
+    const cols = board.columns;
+    const prods = board.products;
+    const isEdit = Boolean(productId);
+    const product = isEdit ? prods.find((p) => p.id === productId) : null;
+    const targetCol = defaultColumnId || (cols[0] ? cols[0].id : 'ideation');
+
+    populateColumnSelect();
+    elModalTitle.textContent = isEdit ? 'Detail & Edit Kartu' : 'Tambah Kartu Baru';
+    elBtnDeleteProduct.hidden = !isEdit;
+    elBtnDuplicateProduct.hidden = !isEdit;
+
+    if (product) {
+      ensureBrandExists(product.brand, board);
+      populateBrandSelect(product.brand);
+      fId.value = product.id;
+      fName.value = product.name;
+      fBrand.value = product.brand;
+      fColumn.value = product.columnId;
+      fStatus.value = product.status;
+      fTargetLaunch.value = product.targetLaunch || '';
+      fPic.value = product.pic || '';
+      fShortNote.value = product.shortNote || '';
+      fBlockerNote.value = product.blockerNote || '';
+      fDescription.value = product.description || '';
+      fProgressNotes.value = product.progressNotes || '';
+      fHpp.value = product.hpp !== null && product.hpp !== undefined ? product.hpp : '';
+      fSellingPrice.value =
+        product.sellingPrice !== null && product.sellingPrice !== undefined ? product.sellingPrice : '';
+      fEvaluationNotes.value = product.evaluationNotes || '';
+      modalDriveLinks = (product.driveLinks || []).map((l) => ({ ...l }));
+    } else {
+      const boardBrands = getActiveBrands();
+      const defaultBrand = activeBrand !== 'ALL' ? activeBrand : boardBrands[0] ? boardBrands[0].name : 'UMUM';
+      populateBrandSelect(defaultBrand);
+      fId.value = '';
+      fName.value = '';
+      fColumn.value = targetCol;
+      fStatus.value = targetCol === 'done' ? 'done' : targetCol === 'cancel' ? 'cancel' : 'on_track';
+      fTargetLaunch.value = '';
+      fPic.value = isCloudMode ? currentUser.name : '';
+      fShortNote.value = '';
+      fBlockerNote.value = '';
+      fDescription.value = '';
+      fProgressNotes.value = '';
+      fHpp.value = '';
+      fSellingPrice.value = '';
+      fEvaluationNotes.value = '';
+      modalDriveLinks = [];
+    }
+
+    elNewLinkLabel.value = '';
+    elNewLinkUrl.value = '';
+    updateModalStageBadge(fColumn.value);
+    updateMarginPreview();
+    renderModalDriveLinks();
+
+    elModalBackdrop.hidden = false;
+    setTimeout(() => fName.focus(), 50);
+  }
+
+  function closeProductModal() {
+    elModalBackdrop.hidden = true;
+  }
+
+  function handleAddDriveLink() {
+    const rawUrl = elNewLinkUrl.value.trim();
+    if (!rawUrl) {
+      elNewLinkUrl.focus();
+      showToast('Masukkan URL link Google Drive terlebih dahulu.', 'error');
+      return;
+    }
+    modalDriveLinks.push({
+      id: generateId('lnk'),
+      label: elNewLinkLabel.value.trim() || 'Dokumen Google Drive',
+      url: normalizeUrl(rawUrl)
+    });
+    elNewLinkLabel.value = '';
+    elNewLinkUrl.value = '';
+    renderModalDriveLinks();
+    showToast('Link dokumen ditambahkan.');
+  }
+
+  function handleFormSubmit(e) {
+    e.preventDefault();
+    const board = getActiveBoard();
+    if (!board) return;
+
+    const name = fName.value.trim();
+    const brand = fBrand.value.trim().toUpperCase();
+
+    if (!name) {
+      fName.focus();
+      showToast('Nama produk / tugas wajib diisi.', 'error');
+      return;
+    }
+    if (!brand) {
+      fBrand.focus();
+      showToast('Brand / Kategori wajib dipilih.', 'error');
+      return;
+    }
+
+    if (elNewLinkUrl.value.trim()) {
+      modalDriveLinks.push({
+        id: generateId('lnk'),
+        label: elNewLinkLabel.value.trim() || 'Dokumen Google Drive',
+        url: normalizeUrl(elNewLinkUrl.value.trim())
+      });
+    }
+
+    const existingId = fId.value;
+    const now = new Date().toISOString();
+
+    const payload = sanitizeProduct(
+      {
+        id: existingId || generateId('prod'),
+        name,
+        brand,
+        columnId: fColumn.value,
+        status: fStatus.value,
+        targetLaunch: fTargetLaunch.value,
+        pic: fPic.value,
+        shortNote: fShortNote.value,
+        blockerNote: fBlockerNote.value,
+        description: fDescription.value,
+        progressNotes: fProgressNotes.value,
+        hpp: fHpp.value.trim() === '' ? null : Number(fHpp.value),
+        sellingPrice: fSellingPrice.value.trim() === '' ? null : Number(fSellingPrice.value),
+        driveLinks: modalDriveLinks,
+        evaluationNotes: fEvaluationNotes.value,
+        updatedBy: isCloudMode ? currentUser.name : '',
+        updatedAt: now
+      },
+      board.columns
+    );
+
+    ensureBrandExists(payload.brand, board);
+
+    if (existingId) {
+      const idx = board.products.findIndex((p) => p.id === existingId);
+      if (idx !== -1) {
+        payload.createdAt = board.products[idx].createdAt || now;
+        board.products[idx] = payload;
+      }
+      showToast(`"${payload.name}" berhasil diperbarui.`, 'success');
+    } else {
+      payload.createdAt = now;
+      board.products.unshift(payload);
+      showToast(`"${payload.name}" ditambahkan.`, 'success');
+    }
+
+    persistBoard(board);
+    renderAll();
+    closeProductModal();
+  }
+
+  function handleDeleteProduct() {
+    const id = fId.value;
+    if (!id) return;
+    const board = getActiveBoard();
+    if (!board) return;
+    const target = board.products.find((p) => p.id === id);
+    if (!target) return;
+    if (!confirm(`Hapus "${target.name}" (${target.brand}) secara permanen?`)) return;
+
+    board.products = board.products.filter((p) => p.id !== id);
+    persistBoard(board);
+    renderAll();
+    closeProductModal();
+    showToast(`"${target.name}" telah dihapus.`);
+  }
+
+  function handleDuplicateProduct() {
+    const id = fId.value;
+    if (!id) return;
+    const board = getActiveBoard();
+    if (!board) return;
+    const target = board.products.find((p) => p.id === id);
+    if (!target) return;
+
+    const copy = sanitizeProduct(
+      {
+        ...deepClone(target),
+        id: generateId('prod'),
+        name: `${target.name} (Salinan)`,
+        updatedBy: isCloudMode ? currentUser.name : '',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      },
+      board.columns
+    );
+
+    const idx = board.products.findIndex((p) => p.id === id);
+    board.products.splice(idx + 1, 0, copy);
+    persistBoard(board);
+    renderAll();
+    closeProductModal();
+    showToast(`"${copy.name}" berhasil diduplikasi.`, 'success');
+  }
+
+  // ================= BRAND MANAGER MODAL =================
+  function renderBrandColorSwatches() {
+    const presets = window.BRAND_COLOR_PRESETS || [];
+    elBrandColorSwatches.innerHTML = presets
+      .map(
+        (p) => `
+        <button type="button" class="color-swatch ${selectedNewBrandColor === p.id ? 'selected' : ''}" data-color="${p.id}" style="background:${p.bg};color:${p.text};">
+          ${escapeHtml(p.label)}
+        </button>
+      `
+      )
+      .join('');
+  }
+
+  function countBrandInActiveBoard(brandName) {
+    return getActiveProducts().filter((p) => p.brand === brandName).length;
+  }
+
+  function renderBrandManageList() {
+    const board = getActiveBoard();
+    if (!board) return;
+    const boardBrands = getActiveBrands();
+    if (elBrandModalBoardBadge) elBrandModalBoardBadge.textContent = `Papan: ${board.name}`;
+    elBrandTotalCount.textContent = `${boardBrands.length} kategori/brand`;
+    elBrandManageList.innerHTML = boardBrands
+      .map((b) => {
+        const count = countBrandInActiveBoard(b.name);
+        return `
+          <div class="brand-manage-item">
+            <div class="brand-manage-left">
+              <span class="brand-badge" style="${getBrandColorStyle(b.name, boardBrands)}">${escapeHtml(b.name)}</span>
+              <span class="brand-manage-count">${count} kartu</span>
+            </div>
+            <button type="button" class="btn-remove-link" data-delete-brand="${escapeHtml(b.name)}" title="${count > 0 ? 'Tidak bisa dihapus karena masih dipakai di kartu' : 'Hapus'}" ${count > 0 ? 'disabled style="opacity:0.35;cursor:not-allowed;"' : ''}>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+            </button>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  function openBrandModal(onAddedCallback = null) {
+    if (!isSuperUser()) return;
+    quickBrandCallback = onAddedCallback;
+    elNewBrandName.value = '';
+    const boardBrands = getActiveBrands();
+    const presets = window.BRAND_COLOR_PRESETS || [{ id: 'purple' }];
+    selectedNewBrandColor = presets[boardBrands.length % presets.length].id;
+    renderBrandColorSwatches();
+    renderBrandManageList();
+    elBrandModalBackdrop.hidden = false;
+    setTimeout(() => elNewBrandName.focus(), 50);
+  }
+
+  function closeBrandModal() {
+    elBrandModalBackdrop.hidden = true;
+    quickBrandCallback = null;
+  }
+
+  function handleAddBrand(e) {
+    e.preventDefault();
+    const board = getActiveBoard();
+    if (!board) return;
+    const raw = elNewBrandName.value.trim().toUpperCase();
+    if (!raw) {
+      elNewBrandName.focus();
+      showToast('Masukkan nama brand / kategori terlebih dahulu.', 'error');
+      return;
+    }
+    const boardBrands = getActiveBrands();
+    if (boardBrands.some((b) => b.name === raw)) {
+      showToast(`"${raw}" sudah terdaftar di papan ini.`, 'error');
+      return;
+    }
+
+    boardBrands.push({ name: raw, color: selectedNewBrandColor });
+    persistBoard(board);
+    elNewBrandName.value = '';
+    renderBrandManageList();
+    renderAll();
+    showToast(`"${raw}" ditambahkan ke papan "${board.name}"!`, 'success');
+
+    if (typeof quickBrandCallback === 'function') {
+      const cb = quickBrandCallback;
+      closeBrandModal();
+      cb(raw);
+    }
+  }
+
+  // ================= COLUMN MANAGER MODAL =================
+  function renderColumnColorSwatches() {
+    const presets = window.COLUMN_COLOR_PRESETS || [];
+    elColumnColorSwatches.innerHTML = presets
+      .map(
+        (c) => `
+        <button type="button" class="color-swatch ${selectedNewColumnColor === c.id ? 'selected' : ''}" data-col-color="${c.id}" style="background:${c.bgTint};color:${c.id};">
+          ${escapeHtml(c.label)}
+        </button>
+      `
+      )
+      .join('');
+  }
+
+  function renderColumnManageList() {
+    const board = getActiveBoard();
+    if (!board) return;
+    const cols = board.columns;
+    elColumnModalBoardBadge.textContent = `Papan: ${board.name}`;
+    elColumnTotalCount.textContent = `${cols.length} kolom`;
+
+    elColumnManageList.innerHTML = cols
+      .map((col, idx) => {
+        const count = board.products.filter((p) => p.columnId === col.id).length;
+        const pct = getColumnProgress(col.id, cols);
+        return `
+          <div class="column-manage-item" data-col-idx="${idx}">
+            <div class="column-manage-left">
+              <span class="column-color-dot" style="background:${col.color}"></span>
+              <input type="text" class="column-rename-input" data-rename-col="${escapeHtml(col.id)}" value="${escapeHtml(col.title)}" aria-label="Nama kolom" />
+              <span class="brand-manage-count">${count} kartu · ${pct}%</span>
+            </div>
+            <div class="column-manage-actions">
+              <button type="button" class="mini-icon-btn" data-move-col-up="${idx}" title="Geser ke kiri / atas" ${idx === 0 ? 'disabled' : ''}>↑</button>
+              <button type="button" class="mini-icon-btn" data-move-col-down="${idx}" title="Geser ke kanan / bawah" ${idx === cols.length - 1 ? 'disabled' : ''}>↓</button>
+              <button type="button" class="btn-remove-link" data-delete-col="${escapeHtml(col.id)}" title="Hapus kolom" ${cols.length <= 1 ? 'disabled style="opacity:0.35;cursor:not-allowed;"' : ''}>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+              </button>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  function openColumnModal() {
+    if (!isSuperUser()) return;
+    elNewColumnTitle.value = '';
+    const presets = window.COLUMN_COLOR_PRESETS || [{ id: '#6366F1' }];
+    selectedNewColumnColor = presets[getActiveColumns().length % presets.length].id;
+    renderColumnColorSwatches();
+    renderColumnManageList();
+    elColumnModalBackdrop.hidden = false;
+    setTimeout(() => elNewColumnTitle.focus(), 50);
+  }
+
+  function closeColumnModal() {
+    elColumnModalBackdrop.hidden = true;
+  }
+
+  function handleAddColumn(e) {
+    e.preventDefault();
+    const board = getActiveBoard();
+    if (!board) return;
+    const title = elNewColumnTitle.value.trim();
+    if (!title) {
+      elNewColumnTitle.focus();
+      showToast('Masukkan nama kolom terlebih dahulu.', 'error');
+      return;
+    }
+
+    const presets = window.COLUMN_COLOR_PRESETS || [];
+    const matched = presets.find((c) => c.id === selectedNewColumnColor) || { id: '#6366F1', bgTint: '#EEF2FF' };
+
+    const newCol = sanitizeColumn({
+      id: generateId('col'),
+      title,
+      shortTitle: title.length > 18 ? `${title.slice(0, 16)}…` : title,
+      color: matched.id,
+      bgTint: matched.bgTint
+    });
+
+    const firstTerminalIdx = board.columns.findIndex((c) => c.id === 'done' || c.id === 'cancel');
+    if (firstTerminalIdx !== -1) board.columns.splice(firstTerminalIdx, 0, newCol);
+    else board.columns.push(newCol);
+
+    persistBoard(board);
+    elNewColumnTitle.value = '';
+    renderColumnManageList();
+    renderAll();
+    showToast(`Kolom "${title}" ditambahkan.`, 'success');
+  }
+
+  function handleDeleteColumn(colId) {
+    const board = getActiveBoard();
+    if (!board || board.columns.length <= 1) {
+      showToast('Minimal harus ada 1 kolom di papan Kanban.', 'error');
+      return;
+    }
+    const targetCol = board.columns.find((c) => c.id === colId);
+    if (!targetCol) return;
+
+    const affected = board.products.filter((p) => p.columnId === colId);
+    const remaining = board.columns.filter((c) => c.id !== colId);
+    const fallbackCol = remaining[0];
+
+    const msg =
+      affected.length > 0
+        ? `Hapus kolom "${targetCol.title}"?\n\n${affected.length} kartu di dalamnya akan otomatis dipindahkan ke kolom "${fallbackCol.title}".`
+        : `Hapus kolom "${targetCol.title}"?`;
+
+    if (!confirm(msg)) return;
+
+    affected.forEach((p) => {
+      p.columnId = fallbackCol.id;
+    });
+    board.columns = remaining;
+
+    persistBoard(board);
+    renderColumnManageList();
+    renderAll();
+    showToast(`Kolom "${targetCol.title}" dihapus.`);
+  }
+
+  // ================= BOARD CREATE / RENAME MODAL =================
+  function openBoardModal(mode = 'create') {
+    if (!isSuperUser()) return;
+    const board = getActiveBoard();
+    elBoardFormMode.value = mode;
+
+    if (mode === 'edit' && board) {
+      elBoardModalTitle.textContent = 'Ganti Nama & Pengaturan Papan';
+      elBoardEditId.value = board.id;
+      elBoardNameInput.value = board.name;
+      elBoardDescInput.value = board.description || '';
+      elBoardTemplateWrapper.hidden = true;
+      elBtnDeleteBoard.hidden = workspace.boards.length <= 1;
+      elBtnSaveBoard.textContent = 'Simpan Perubahan';
+    } else {
+      elBoardModalTitle.textContent = 'Buat Papan Kanban Baru';
+      elBoardEditId.value = '';
+      elBoardNameInput.value = '';
+      elBoardDescInput.value = '';
+      elBoardTemplateWrapper.hidden = false;
+      elBoardTemplateSelect.value = 'task';
+      elBtnDeleteBoard.hidden = true;
+      elBtnSaveBoard.textContent = 'Buat Papan';
+    }
+
+    elBoardModalBackdrop.hidden = false;
+    setTimeout(() => elBoardNameInput.focus(), 50);
+  }
+
+  function closeBoardModal() {
+    elBoardModalBackdrop.hidden = true;
+  }
+
+  function handleBoardFormSubmit(e) {
+    e.preventDefault();
+    const mode = elBoardFormMode.value;
+    const name = elBoardNameInput.value.trim();
+    const description = elBoardDescInput.value.trim();
+
+    if (!name) {
+      elBoardNameInput.focus();
+      showToast('Nama papan Kanban wajib diisi.', 'error');
+      return;
+    }
+
+    if (mode === 'edit') {
+      const target = workspace.boards.find((b) => b.id === elBoardEditId.value);
+      if (target) {
+        target.name = name;
+        target.description = description;
+        persistBoard(target);
+        renderAll();
+        closeBoardModal();
+        showToast(`Nama papan diubah menjadi "${name}".`, 'success');
+      }
+      return;
+    }
+
+    const templateKey = elBoardTemplateSelect.value;
+    const newBoard = sanitizeBoard(
+      {
+        id: generateId('board'),
+        name,
+        description: description || `Papan Kanban untuk ${name}`,
+        order: workspace.boards.length,
+        brands: getDefaultBrandsForBoard(templateKey),
+        columns: getTemplateColumns(templateKey),
+        products: []
+      },
+      workspace.boards.length
+    );
+
+    workspace.boards.push(newBoard);
+    workspace.activeBoardId = newBoard.id;
+    activeBrand = 'ALL';
+    activeStatus = 'all';
+    searchQuery = '';
+    elSearchInput.value = '';
+    elSearchClear.hidden = true;
+    elStatusFilter.value = 'all';
+
+    persistBoard(newBoard);
+    renderAll();
+    closeBoardModal();
+    showToast(`Papan "${name}" berhasil dibuat!`, 'success');
+  }
+
+  function handleDeleteActiveBoard() {
+    if (workspace.boards.length <= 1) {
+      showToast('Minimal harus ada 1 papan Kanban.', 'error');
+      return;
+    }
+    const target = workspace.boards.find((b) => b.id === elBoardEditId.value);
+    if (!target) return;
+    if (
+      !confirm(
+        `Hapus papan "${target.name}" beserta ${target.products.length} kartu di dalamnya secara permanen?`
+      )
+    ) {
+      return;
+    }
+
+    workspace.boards = workspace.boards.filter((b) => b.id !== target.id);
+    workspace.activeBoardId = workspace.boards[0].id;
+    deleteBoardFromCloud(target.id);
+    renderAll();
+    closeBoardModal();
+    showToast(`Papan "${target.name}" telah dihapus.`);
+  }
+
+  function handleRenameWorkspace() {
+    if (!isSuperUser()) return;
+    const nextName = prompt('Masukkan nama baru untuk Kanban / Workspace utama:', workspace.workspaceName);
+    if (nextName === null) return;
+    const trimmed = nextName.trim();
+    if (!trimmed) {
+      showToast('Nama Kanban tidak boleh kosong.', 'error');
+      return;
+    }
+    workspace.workspaceName = trimmed;
+    persistWorkspaceMeta();
+    renderWorkspaceHeader();
+    showToast(`Nama Kanban diubah menjadi "${trimmed}".`, 'success');
+  }
+
+  // ================= TEAM & ACCESS CONTROL MODAL =================
+  function renderTeamBoardCheckboxes(selectedIds = []) {
+    const selectedSet = new Set(selectedIds);
+    elTeamBoardCheckboxes.innerHTML = workspace.boards
+      .map(
+        (b) => `
+        <label class="board-checkbox-item">
+          <input type="checkbox" name="allowedBoard" value="${escapeHtml(b.id)}" ${selectedSet.has(b.id) ? 'checked' : ''} />
+          <span>${escapeHtml(b.name)}</span>
+        </label>
+      `
+      )
+      .join('');
+  }
+
+  function updateTeamRoleVisibility() {
+    elTeamAllowedBoardsWrap.hidden = elTeamRoleSelect.value === 'super_user';
+  }
+
+  function resetTeamForm() {
+    elTeamEditOriginalEmail.value = '';
+    elTeamFormHeading.textContent = 'Tambah Anggota Tim Baru';
+    elTeamNameInput.value = '';
+    elTeamEmailInput.value = '';
+    elTeamEmailInput.disabled = false;
+    elTeamRoleSelect.value = 'user';
+    elBtnTeamSubmit.textContent = 'Simpan Akun';
+    elBtnTeamCancelEdit.hidden = true;
+    renderTeamBoardCheckboxes([]);
+    updateTeamRoleVisibility();
+  }
+
+  function renderTeamMembersList() {
+    const users = workspace.users || [];
+    elTeamTotalCount.textContent = `${users.length} akun`;
+
+    if (users.length === 0) {
+      elTeamMembersList.innerHTML =
+        '<div class="drive-link-empty">Belum ada akun tim terdaftar. Tambahkan email Google Anda atau anggota tim di form atas.</div>';
+      return;
+    }
+
+    const boardMap = Object.fromEntries(workspace.boards.map((b) => [b.id, b.name]));
+
+    elTeamMembersList.innerHTML = users
+      .map((u) => {
+        const isSuper = u.role === 'super_user';
+        const isSelf = isCloudMode && u.email === currentUser.email;
+        const boardNames = isSuper
+          ? 'Akses penuh ke semua papan Kanban'
+          : (u.allowedBoards || []).map((id) => boardMap[id]).filter(Boolean).join(', ') || 'Belum ada papan dipilih';
+
+        return `
+          <div class="team-item">
+            <div class="team-item-info">
+              <div class="team-item-top">
+                <span class="team-item-name">${escapeHtml(u.name || u.email)}</span>
+                <span class="role-badge ${isSuper ? 'super' : 'limited'}">${isSuper ? 'Super User' : 'User Terbatas'}</span>
+                ${isSelf ? '<span class="role-badge limited">Anda</span>' : ''}
+              </div>
+              <span class="team-item-email">${escapeHtml(u.email)}</span>
+              <span class="team-item-boards">Papan: ${escapeHtml(boardNames)}</span>
+            </div>
+            <div class="column-manage-actions">
+              <button type="button" class="btn btn-ghost btn-sm" data-edit-user="${escapeHtml(u.email)}">Edit</button>
+              <button type="button" class="btn-remove-link" data-delete-user="${escapeHtml(u.email)}" title="${isSelf ? 'Tidak bisa menghapus akun sendiri' : 'Hapus akses'}" ${isSelf ? 'disabled style="opacity:0.35;cursor:not-allowed;"' : ''}>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+              </button>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  function openTeamModal() {
+    if (!isSuperUser()) return;
+    elTeamLocalNotice.hidden = isCloudMode;
+    resetTeamForm();
+    renderTeamMembersList();
+    elTeamModalBackdrop.hidden = false;
+    setTimeout(() => elTeamNameInput.focus(), 50);
+  }
+
+  function closeTeamModal() {
+    elTeamModalBackdrop.hidden = true;
+  }
+
+  function handleTeamFormSubmit(e) {
+    e.preventDefault();
+    const name = elTeamNameInput.value.trim();
+    const email = elTeamEmailInput.value.trim().toLowerCase();
+    const role = elTeamRoleSelect.value === 'super_user' ? 'super_user' : 'user';
+
+    if (!name) {
+      elTeamNameInput.focus();
+      showToast('Nama akun wajib diisi.', 'error');
+      return;
+    }
+    if (!email || !email.includes('@')) {
+      elTeamEmailInput.focus();
+      showToast('Masukkan alamat email Google (Gmail) yang valid.', 'error');
+      return;
+    }
+
+    const allowedBoards =
+      role === 'super_user'
+        ? []
+        : Array.from(elTeamBoardCheckboxes.querySelectorAll('input[name="allowedBoard"]:checked')).map((el) => el.value);
+
+    if (role === 'user' && allowedBoards.length === 0) {
+      showToast('Pilih minimal 1 papan Kanban untuk User Terbatas.', 'error');
+      return;
+    }
+
+    const record = {
+      email,
+      name,
+      role,
+      allowedBoards,
+      addedAt: new Date().toISOString()
+    };
+
+    if (!Array.isArray(workspace.users)) workspace.users = [];
+    const idx = workspace.users.findIndex((u) => u.email === email);
+    if (idx >= 0) {
+      record.addedAt = workspace.users[idx].addedAt || record.addedAt;
+      workspace.users[idx] = record;
+    } else {
+      workspace.users.push(record);
+    }
+
+    persistUserRecord(record);
+    resetTeamForm();
+    renderTeamMembersList();
+    showToast(`Akun "${name}" (${email}) berhasil disimpan.`, 'success');
+  }
+
+  // ================= EXPORT / IMPORT / RESET =================
+  function getTodayStamp() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function downloadFile(content, filename, mimeType) {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  function exportJson() {
+    const data = {
+      exportedAt: new Date().toISOString(),
+      app: workspace.workspaceName,
+      version: 4,
+      workspace
+    };
+    downloadFile(JSON.stringify(data, null, 2), `kanban-workspace-backup-${getTodayStamp()}.json`, 'application/json');
+    showToast('Backup JSON seluruh papan berhasil diunduh.', 'success');
+  }
+
+  function csvEscape(val) {
+    const str = String(val ?? '');
+    if (/[",\r\n]/.test(str)) return `"${str.replace(/"/g, '""')}"`;
+    return str;
+  }
+
+  function exportCsv() {
+    const board = getActiveBoard();
+    if (!board) return;
+    const cols = board.columns;
+    const headers = [
+      'ID',
+      'Brand',
+      'Nama Produk',
+      'Tahap ID',
+      'Tahap Kanban',
+      'Progres (%)',
+      'Status',
+      'PIC',
+      'Catatan Ringkas',
+      'Target Launching',
+      'Catatan Blocker',
+      'Deskripsi',
+      'Catatan Progres & Uji Sampel',
+      'Target HPP',
+      'Target Harga Jual',
+      'Estimasi Margin (%)',
+      'Link Google Drive',
+      'Evaluasi Pasar (3-4 Bulan)'
+    ];
+    const colMap = Object.fromEntries(cols.map((c) => [c.id, c.title]));
+    const rows = board.products.map((p) => {
+      const m = calculateMargin(p.hpp, p.sellingPrice);
+      const linksEncoded = (p.driveLinks || []).map((l) => `${l.label}|${l.url}`).join(' ; ');
+      return [
+        p.id,
+        p.brand,
+        p.name,
+        p.columnId,
+        colMap[p.columnId] || p.columnId,
+        getProductProgress(p, cols),
+        p.status,
+        p.pic,
+        p.shortNote,
+        p.targetLaunch,
+        p.blockerNote,
+        p.description,
+        p.progressNotes,
+        p.hpp ?? '',
+        p.sellingPrice ?? '',
+        m ? m.percent.toFixed(1) : '',
+        linksEncoded,
+        p.evaluationNotes
+      ].map(csvEscape);
+    });
+
+    const csvContent = '\uFEFF' + [headers.map(csvEscape).join(','), ...rows.map((r) => r.join(','))].join('\r\n');
+    const safeBoardSlug = board.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    downloadFile(csvContent, `kanban-${safeBoardSlug}-${getTodayStamp()}.csv`, 'text/csv;charset=utf-8;');
+    showToast(`File CSV papan "${board.name}" berhasil diunduh.`, 'success');
+  }
+
+  function parseCsv(text) {
+    const rows = [];
+    let row = [];
+    let current = '';
+    let inQuotes = false;
+    const clean = text.replace(/^\uFEFF/, '');
+    for (let i = 0; i < clean.length; i++) {
+      const ch = clean[i];
+      const next = clean[i + 1];
+      if (inQuotes) {
+        if (ch === '"' && next === '"') {
+          current += '"';
+          i++;
+        } else if (ch === '"') inQuotes = false;
+        else current += ch;
+      } else {
+        if (ch === '"') inQuotes = true;
+        else if (ch === ',') {
+          row.push(current);
+          current = '';
+        } else if (ch === '\r' && next === '\n') {
+          row.push(current);
+          rows.push(row);
+          row = [];
+          current = '';
+          i++;
+        } else if (ch === '\n') {
+          row.push(current);
+          rows.push(row);
+          row = [];
+          current = '';
+        } else current += ch;
+      }
+    }
+    if (current.length > 0 || row.length > 0) {
+      row.push(current);
+      rows.push(row);
+    }
+    return rows;
+  }
+
+  function handleImportFile(file) {
+    if (!file || !isSuperUser()) return;
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        const text = String(reader.result || '');
+
+        if (file.name.toLowerCase().endsWith('.json')) {
+          const parsed = JSON.parse(text);
+
+          if (parsed && parsed.workspace && Array.isArray(parsed.workspace.boards)) {
+            const count = parsed.workspace.boards.length;
+            if (!confirm(`Pulihkan backup workspace berisi ${count} papan Kanban dari "${file.name}"?`)) return;
+            const restoredBoards = parsed.workspace.boards.map((b, idx) => sanitizeBoard(b, idx));
+            workspace.workspaceName = parsed.workspace.workspaceName || workspace.workspaceName;
+            workspace.boards = restoredBoards;
+            workspace.activeBoardId = restoredBoards[0].id;
+            await persistWorkspaceMeta();
+            for (const b of restoredBoards) await persistBoard(b);
+            renderAll();
+            showToast(`Berhasil memulihkan ${count} papan Kanban.`, 'success');
+            return;
+          }
+
+          const list = Array.isArray(parsed) ? parsed : parsed.products;
+          if (!Array.isArray(list) || list.length === 0) throw new Error('Format JSON tidak dikenali atau kosong.');
+          const board = getActiveBoard();
+          if (!board) return;
+          if (!confirm(`Impor ${list.length} kartu ke papan "${board.name}" (mengganti isi papan aktif)?`)) return;
+          board.products = list.map((p) => sanitizeProduct(p, board.columns));
+          board.products.forEach((p) => ensureBrandExists(p.brand, board));
+          await persistBoard(board);
+          renderAll();
+          showToast(`Berhasil mengimpor ${list.length} kartu ke "${board.name}".`, 'success');
+          return;
+        }
+
+        if (file.name.toLowerCase().endsWith('.csv')) {
+          const rows = parseCsv(text).filter((r) => r.some((cell) => cell.trim() !== ''));
+          if (rows.length < 2) throw new Error('File CSV kosong atau tidak memiliki data.');
+          const headers = rows[0].map((h) => h.trim().toLowerCase());
+          const colIdx = (name) => headers.findIndex((h) => h === name || h.includes(name));
+
+          const iId = colIdx('id');
+          const iBrand = colIdx('brand');
+          const iName = colIdx('nama produk');
+          const iCol = colIdx('tahap id');
+          const iStatus = colIdx('status');
+          const iPic = colIdx('pic');
+          const iShort = colIdx('catatan ringkas');
+          const iLaunch = colIdx('target launching');
+          const iBlocker = colIdx('blocker');
+          const iDesc = colIdx('deskripsi');
+          const iProg = colIdx('progres & uji');
+          const iHpp = colIdx('hpp');
+          const iPrice = colIdx('harga jual');
+          const iLinks = colIdx('google drive');
+          const iEval = colIdx('evaluasi');
+
+          const board = getActiveBoard();
+          if (!board) return;
+          const imported = [];
+          for (let r = 1; r < rows.length; r++) {
+            const cols = rows[r];
+            const nameVal = iName >= 0 ? cols[iName] : cols[2];
+            if (!nameVal || !nameVal.trim()) continue;
+            const rawLinks = iLinks >= 0 ? cols[iLinks] || '' : '';
+            const driveLinks = rawLinks
+              .split(' ; ')
+              .map((part) => part.trim())
+              .filter(Boolean)
+              .map((part) => {
+                const [lbl, ...rest] = part.split('|');
+                return rest.length > 0
+                  ? { id: generateId('lnk'), label: lbl.trim(), url: normalizeUrl(rest.join('|')) }
+                  : { id: generateId('lnk'), label: 'Dokumen Drive', url: normalizeUrl(part) };
+              });
+
+            imported.push(
+              sanitizeProduct(
+                {
+                  id: iId >= 0 && cols[iId] ? cols[iId] : generateId('prod'),
+                  brand: iBrand >= 0 ? cols[iBrand] : 'UMUM',
+                  name: nameVal,
+                  columnId: iCol >= 0 ? cols[iCol] : board.columns[0].id,
+                  status: iStatus >= 0 ? cols[iStatus] : 'on_track',
+                  pic: iPic >= 0 ? cols[iPic] : '',
+                  shortNote: iShort >= 0 ? cols[iShort] : '',
+                  targetLaunch: iLaunch >= 0 ? cols[iLaunch] : '',
+                  blockerNote: iBlocker >= 0 ? cols[iBlocker] : '',
+                  description: iDesc >= 0 ? cols[iDesc] : '',
+                  progressNotes: iProg >= 0 ? cols[iProg] : '',
+                  hpp: iHpp >= 0 && cols[iHpp] ? Number(cols[iHpp]) : null,
+                  sellingPrice: iPrice >= 0 && cols[iPrice] ? Number(cols[iPrice]) : null,
+                  driveLinks,
+                  evaluationNotes: iEval >= 0 ? cols[iEval] : ''
+                },
+                board.columns
+              )
+            );
+          }
+
+          if (imported.length === 0) throw new Error('Tidak ada baris data yang valid di file CSV.');
+          if (!confirm(`Impor ${imported.length} kartu ke papan "${board.name}" (mengganti isi papan aktif)?`)) return;
+
+          board.products = imported;
+          board.products.forEach((p) => ensureBrandExists(p.brand, board));
+          await persistBoard(board);
+          renderAll();
+          showToast(`Berhasil mengimpor ${imported.length} kartu.`, 'success');
+          return;
+        }
+
+        throw new Error('Pilih file berformat .json atau .csv');
+      } catch (err) {
+        showToast(`Import gagal: ${err.message}`, 'error');
+      } finally {
+        elImportFileInput.value = '';
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  async function handleResetInitialData() {
+    if (!isSuperUser()) return;
+    if (
+      !confirm(
+        'Kembalikan papan R&D Produk ke 18 produk awal dari "Workflow Pembuatan Produk.xlsx"?\n\nPerubahan yang belum di-export akan tertimpa.'
+      )
+    ) {
+      return;
+    }
+    const fresh = buildDefaultWorkspace();
+    const keepUsers = workspace.users || [];
+    workspace.boards = fresh.boards;
+    workspace.activeBoardId = fresh.activeBoardId;
+    workspace.users = keepUsers;
+    activeBrand = 'ALL';
+    activeStatus = 'all';
+    searchQuery = '';
+    elSearchInput.value = '';
+    elSearchClear.hidden = true;
+    elStatusFilter.value = 'all';
+
+    for (const b of workspace.boards) await persistBoard(b);
+    renderAll();
+    showToast('Data dikembalikan ke data awal Excel.', 'success');
+  }
+
+  // ================= EVENT LISTENERS =================
+  function bindEvents() {
+    // Auth buttons
+    elBtnGoogleSignIn.addEventListener('click', handleGoogleSignIn);
+    elBtnAuthSignOut.addEventListener('click', handleSignOut);
+    elBtnSignOutTop.addEventListener('click', () => {
+      if (confirm('Keluar dari akun Google Anda?')) handleSignOut();
+    });
+
+    // Workspace Rename
+    elBtnRenameWorkspace.addEventListener('click', handleRenameWorkspace);
+
+    // View Switcher
+    elTabKanban.addEventListener('click', () => setActiveView('kanban'));
+    elTabDashboard.addEventListener('click', () => setActiveView('dashboard'));
+
+    // Multi-Board Switcher
+    elBoardTabsList.addEventListener('click', (e) => {
+      const tab = e.target.closest('[data-board-id]');
+      if (!tab) return;
+      const nextId = tab.dataset.boardId;
+      if (nextId === workspace.activeBoardId) return;
+      workspace.activeBoardId = nextId;
+      activeBrand = 'ALL';
+      activeStatus = 'all';
+      searchQuery = '';
+      elSearchInput.value = '';
+      elSearchClear.hidden = true;
+      elStatusFilter.value = 'all';
+      saveLocalCache();
+      renderAll();
+    });
+
+    elBtnRenameActiveBoard.addEventListener('click', () => openBoardModal('edit'));
+    elBtnNewBoardModal.addEventListener('click', () => openBoardModal('create'));
+    elBtnCloseBoardModal.addEventListener('click', closeBoardModal);
+    elBtnCancelBoardModal.addEventListener('click', closeBoardModal);
+    elBoardModalBackdrop.addEventListener('click', (e) => {
+      if (e.target === elBoardModalBackdrop) closeBoardModal();
+    });
+    elBoardForm.addEventListener('submit', handleBoardFormSubmit);
+    elBtnDeleteBoard.addEventListener('click', handleDeleteActiveBoard);
+
+    // Team Manager
+    elBtnOpenTeamModal.addEventListener('click', openTeamModal);
+    elBtnCloseTeamModal.addEventListener('click', closeTeamModal);
+    elBtnDoneTeamModal.addEventListener('click', closeTeamModal);
+    elTeamModalBackdrop.addEventListener('click', (e) => {
+      if (e.target === elTeamModalBackdrop) closeTeamModal();
+    });
+    elTeamRoleSelect.addEventListener('change', updateTeamRoleVisibility);
+    elTeamForm.addEventListener('submit', handleTeamFormSubmit);
+    elBtnTeamCancelEdit.addEventListener('click', resetTeamForm);
+
+    elTeamMembersList.addEventListener('click', (e) => {
+      const editBtn = e.target.closest('[data-edit-user]');
+      if (editBtn) {
+        const email = editBtn.dataset.editUser;
+        const u = (workspace.users || []).find((x) => x.email === email);
+        if (!u) return;
+        elTeamEditOriginalEmail.value = u.email;
+        elTeamFormHeading.textContent = `Edit Akun: ${u.name}`;
+        elTeamNameInput.value = u.name || '';
+        elTeamEmailInput.value = u.email;
+        elTeamEmailInput.disabled = true;
+        elTeamRoleSelect.value = u.role === 'super_user' ? 'super_user' : 'user';
+        elBtnTeamSubmit.textContent = 'Perbarui Akun';
+        elBtnTeamCancelEdit.hidden = false;
+        renderTeamBoardCheckboxes(u.allowedBoards || []);
+        updateTeamRoleVisibility();
+        elTeamNameInput.focus();
+        return;
+      }
+
+      const delBtn = e.target.closest('[data-delete-user]');
+      if (delBtn && !delBtn.disabled) {
+        const email = delBtn.dataset.deleteUser;
+        if (!confirm(`Hapus akses untuk "${email}"?`)) return;
+        workspace.users = (workspace.users || []).filter((x) => x.email !== email);
+        deleteUserRecord(email);
+        renderTeamMembersList();
+        showToast(`Akses "${email}" telah dihapus.`);
+      }
+    });
+
+    // Column Manager
+    elBtnOpenColumnModal.addEventListener('click', openColumnModal);
+    elBtnCloseColumnModal.addEventListener('click', closeColumnModal);
+    elBtnDoneColumnModal.addEventListener('click', closeColumnModal);
+    elColumnModalBackdrop.addEventListener('click', (e) => {
+      if (e.target === elColumnModalBackdrop) closeColumnModal();
+    });
+    elColumnColorSwatches.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-col-color]');
+      if (!btn) return;
+      selectedNewColumnColor = btn.dataset.colColor;
+      renderColumnColorSwatches();
+    });
+    elColumnForm.addEventListener('submit', handleAddColumn);
+
+    elColumnManageList.addEventListener('click', (e) => {
+      const board = getActiveBoard();
+      if (!board) return;
+      const upBtn = e.target.closest('[data-move-col-up]');
+      if (upBtn && !upBtn.disabled) {
+        const i = Number(upBtn.dataset.moveColUp);
+        if (i > 0) {
+          [board.columns[i - 1], board.columns[i]] = [board.columns[i], board.columns[i - 1]];
+          persistBoard(board);
+          renderColumnManageList();
+          renderAll();
+        }
+        return;
+      }
+      const downBtn = e.target.closest('[data-move-col-down]');
+      if (downBtn && !downBtn.disabled) {
+        const i = Number(downBtn.dataset.moveColDown);
+        if (i < board.columns.length - 1) {
+          [board.columns[i + 1], board.columns[i]] = [board.columns[i], board.columns[i + 1]];
+          persistBoard(board);
+          renderColumnManageList();
+          renderAll();
+        }
+        return;
+      }
+      const delBtn = e.target.closest('[data-delete-col]');
+      if (delBtn && !delBtn.disabled) handleDeleteColumn(delBtn.dataset.deleteCol);
+    });
+
+    elColumnManageList.addEventListener('change', (e) => {
+      const input = e.target.closest('[data-rename-col]');
+      if (!input) return;
+      const board = getActiveBoard();
+      if (!board) return;
+      const col = board.columns.find((c) => c.id === input.dataset.renameCol);
+      if (!col) return;
+      const newTitle = input.value.trim();
+      if (!newTitle) {
+        input.value = col.title;
+        return;
+      }
+      col.title = newTitle;
+      col.shortTitle = newTitle.length > 18 ? `${newTitle.slice(0, 16)}…` : newTitle;
+      persistBoard(board);
+      renderAll();
+      showToast(`Nama kolom diubah menjadi "${newTitle}".`);
+    });
+
+    // Brand filters
+    elBrandFilters.addEventListener('click', (e) => {
+      const btn = e.target.closest('.filter-pill');
+      if (!btn) return;
+      activeBrand = btn.dataset.brand;
+      renderAll();
+    });
+
+    // Brand Manager
+    elBtnOpenBrandModal.addEventListener('click', () => openBrandModal());
+    elBtnQuickAddBrand.addEventListener('click', () => {
+      openBrandModal((newBrandName) => populateBrandSelect(newBrandName));
+    });
+    elBtnCloseBrandModal.addEventListener('click', closeBrandModal);
+    elBtnDoneBrandModal.addEventListener('click', closeBrandModal);
+    elBrandModalBackdrop.addEventListener('click', (e) => {
+      if (e.target === elBrandModalBackdrop) closeBrandModal();
+    });
+    elBrandColorSwatches.addEventListener('click', (e) => {
+      const btn = e.target.closest('.color-swatch');
+      if (!btn) return;
+      selectedNewBrandColor = btn.dataset.color;
+      renderBrandColorSwatches();
+    });
+    elBrandForm.addEventListener('submit', handleAddBrand);
+
+    elBrandManageList.addEventListener('click', (e) => {
+      const delBtn = e.target.closest('[data-delete-brand]');
+      if (!delBtn || delBtn.disabled) return;
+      const bName = delBtn.dataset.deleteBrand;
+      const board = getActiveBoard();
+      if (!board) return;
+      if (board.brands.length <= 1) {
+        showToast('Minimal harus ada 1 brand/kategori di papan ini.', 'error');
+        return;
+      }
+      if (!confirm(`Hapus "${bName}" dari papan "${board.name}"?`)) return;
+      board.brands = board.brands.filter((b) => b.name !== bName);
+      persistBoard(board);
+      renderBrandManageList();
+      renderAll();
+      showToast(`"${bName}" dihapus dari papan "${board.name}".`);
+    });
+
+    // Dashboard delegation
+    elDashboardContent.addEventListener('click', (e) => {
+      if (e.target.closest('#dashManageBrandBtn')) {
+        openBrandModal();
+        return;
+      }
+      const targetEl = e.target.closest('[data-open-product]');
+      if (targetEl) openProductModal(targetEl.dataset.openProduct);
+    });
+
+    // Search & Status Filter
+    elSearchInput.addEventListener('input', () => {
+      searchQuery = elSearchInput.value;
+      elSearchClear.hidden = searchQuery.length === 0;
+      renderSummaryPills();
+      if (activeView === 'dashboard') renderDashboard();
+      else renderBoard();
+    });
+
+    elSearchClear.addEventListener('click', () => {
+      searchQuery = '';
+      elSearchInput.value = '';
+      elSearchClear.hidden = true;
+      renderSummaryPills();
+      if (activeView === 'dashboard') renderDashboard();
+      else renderBoard();
+      elSearchInput.focus();
+    });
+
+    elStatusFilter.addEventListener('change', () => {
+      activeStatus = elStatusFilter.value;
+      renderSummaryPills();
+      if (activeView === 'dashboard') renderDashboard();
+      else renderBoard();
+    });
+
+    // Quick add inside column headers
+    elBoard.addEventListener('click', (e) => {
+      const addBtn = e.target.closest('[data-add-column]');
+      if (addBtn) openProductModal(null, addBtn.dataset.addColumn);
+    });
+
+    elBtnNewProduct.addEventListener('click', () => openProductModal(null));
+
+    // Backup Dropdown
+    elBackupMenuBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const isOpen = elBackupDropdown.classList.toggle('open');
+      elBackupMenuBtn.setAttribute('aria-expanded', String(isOpen));
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!elBackupDropdown.contains(e.target)) {
+        elBackupDropdown.classList.remove('open');
+        elBackupMenuBtn.setAttribute('aria-expanded', 'false');
+      }
+    });
+
+    elBtnExportJson.addEventListener('click', () => {
+      elBackupDropdown.classList.remove('open');
+      exportJson();
+    });
+    elBtnExportCsv.addEventListener('click', () => {
+      elBackupDropdown.classList.remove('open');
+      exportCsv();
+    });
+    elBtnImportTrigger.addEventListener('click', () => {
+      elBackupDropdown.classList.remove('open');
+      elImportFileInput.click();
+    });
+    elImportFileInput.addEventListener('change', () => {
+      if (elImportFileInput.files && elImportFileInput.files[0]) handleImportFile(elImportFileInput.files[0]);
+    });
+    elBtnResetData.addEventListener('click', () => {
+      elBackupDropdown.classList.remove('open');
+      handleResetInitialData();
+    });
+
+    // Product Modal Controls
+    elBtnCloseModal.addEventListener('click', closeProductModal);
+    elBtnCancelModal.addEventListener('click', closeProductModal);
+    elModalBackdrop.addEventListener('click', (e) => {
+      if (e.target === elModalBackdrop) closeProductModal();
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        if (!elTeamModalBackdrop.hidden) closeTeamModal();
+        else if (!elBrandModalBackdrop.hidden) closeBrandModal();
+        else if (!elColumnModalBackdrop.hidden) closeColumnModal();
+        else if (!elBoardModalBackdrop.hidden) closeBoardModal();
+        else if (!elModalBackdrop.hidden) closeProductModal();
+        else if (elBackupDropdown.classList.contains('open')) {
+          elBackupDropdown.classList.remove('open');
+          elBackupMenuBtn.setAttribute('aria-expanded', 'false');
+        }
+      }
+      if (
+        e.key === '/' &&
+        elModalBackdrop.hidden &&
+        elBrandModalBackdrop.hidden &&
+        elColumnModalBackdrop.hidden &&
+        elBoardModalBackdrop.hidden &&
+        elTeamModalBackdrop.hidden &&
+        document.activeElement.tagName !== 'INPUT' &&
+        document.activeElement.tagName !== 'TEXTAREA'
+      ) {
+        e.preventDefault();
+        elSearchInput.focus();
+      }
+    });
+
+    fColumn.addEventListener('change', () => {
+      updateModalStageBadge(fColumn.value);
+      if (fColumn.value === 'done') fStatus.value = 'done';
+      else if (fColumn.value === 'cancel') fStatus.value = 'cancel';
+      else if (fStatus.value === 'done' || fStatus.value === 'cancel') fStatus.value = 'on_track';
+    });
+
+    fStatus.addEventListener('change', () => {
+      const cols = getActiveColumns();
+      if (fStatus.value === 'done' && cols.some((c) => c.id === 'done')) {
+        fColumn.value = 'done';
+        updateModalStageBadge('done');
+      } else if (fStatus.value === 'cancel' && cols.some((c) => c.id === 'cancel')) {
+        fColumn.value = 'cancel';
+        updateModalStageBadge('cancel');
+      }
+    });
+
+    fHpp.addEventListener('input', updateMarginPreview);
+    fSellingPrice.addEventListener('input', updateMarginPreview);
+
+    elLinkPresetChips.addEventListener('click', (e) => {
+      const chip = e.target.closest('.chip');
+      if (!chip) return;
+      elNewLinkLabel.value = chip.dataset.label;
+      elNewLinkUrl.focus();
+    });
+    elBtnAddDriveLink.addEventListener('click', handleAddDriveLink);
+    elNewLinkUrl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        handleAddDriveLink();
+      }
+    });
+    elDriveLinksList.addEventListener('click', (e) => {
+      const rmBtn = e.target.closest('[data-remove-link]');
+      if (!rmBtn) return;
+      modalDriveLinks = modalDriveLinks.filter((l) => l.id !== rmBtn.dataset.removeLink);
+      renderModalDriveLinks();
+    });
+
+    elProductForm.addEventListener('submit', handleFormSubmit);
+    elBtnDeleteProduct.addEventListener('click', handleDeleteProduct);
+    elBtnDuplicateProduct.addEventListener('click', handleDuplicateProduct);
+  }
+
+  // ================= INIT =================
+  function init() {
+    bindEvents();
+    if (hasValidFirebaseConfig()) {
+      initFirebaseMode();
+    } else {
+      isCloudMode = false;
+      workspace = loadLocalWorkspace();
+      saveLocalCache();
+      showMainApp();
+      updateSaveStatus('Mode Lokal');
+    }
+  }
+
+  init();
+})();
