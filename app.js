@@ -43,6 +43,11 @@
   const elAuthScreenTitle = document.getElementById('authScreenTitle');
   const elAuthScreenSubtitle = document.getElementById('authScreenSubtitle');
   const elAuthAlertBox = document.getElementById('authAlertBox');
+  const elEmailLoginForm = document.getElementById('emailLoginForm');
+  const elLoginEmailInput = document.getElementById('loginEmailInput');
+  const elLoginPasswordInput = document.getElementById('loginPasswordInput');
+  const elBtnEmailSignIn = document.getElementById('btnEmailSignIn');
+  const elAuthDivider = document.getElementById('authDivider');
   const elBtnGoogleSignIn = document.getElementById('btnGoogleSignIn');
   const elBtnAuthSignOut = document.getElementById('btnAuthSignOut');
 
@@ -104,8 +109,6 @@
   const fColumn = document.getElementById('fieldColumn');
   const fStatus = document.getElementById('fieldStatus');
   const fTargetLaunch = document.getElementById('fieldTargetLaunch');
-  const fPic = document.getElementById('fieldPic');
-  const fBlockerNote = document.getElementById('fieldBlockerNote');
   const elBtnQuickAddBrand = document.getElementById('btnQuickAddBrand');
 
   // Stage Notes (Catatan per Kolom)
@@ -160,6 +163,9 @@
   const elTeamFormHeading = document.getElementById('teamFormHeading');
   const elTeamNameInput = document.getElementById('teamNameInput');
   const elTeamEmailInput = document.getElementById('teamEmailInput');
+  const elTeamPasswordInput = document.getElementById('teamPasswordInput');
+  const elTeamPasswordLabel = document.getElementById('teamPasswordLabel');
+  const elTeamPasswordHint = document.getElementById('teamPasswordHint');
   const elTeamRoleSelect = document.getElementById('teamRoleSelect');
   const elTeamAllowedBoardsWrap = document.getElementById('teamAllowedBoardsWrap');
   const elTeamBoardCheckboxes = document.getElementById('teamBoardCheckboxes');
@@ -756,6 +762,8 @@
       elAuthAlertBox.hidden = true;
     }
     elBtnAuthSignOut.hidden = !showSignOut;
+    elEmailLoginForm.hidden = showSignOut;
+    elAuthDivider.hidden = showSignOut;
     elBtnGoogleSignIn.hidden = showSignOut;
   }
 
@@ -1002,6 +1010,128 @@
         showAuthScreen(`Gagal memuat data akun: ${err.message}`, true);
       }
     });
+  }
+
+  function getSecondaryAuth() {
+    if (!isCloudMode || typeof firebase === 'undefined') return null;
+    const cfg = window.FIREBASE_APP_CONFIG.firebaseConfig;
+    let secondaryApp = firebase.apps.find((a) => a.name === 'UserManagerApp');
+    if (!secondaryApp) {
+      secondaryApp = firebase.initializeApp(cfg, 'UserManagerApp');
+    }
+    return secondaryApp.auth();
+  }
+
+  async function syncTeamUserAuthCredential(email, newPassword, oldPassword = '') {
+    if (!isCloudMode || !newPassword) return { ok: true };
+    const secAuth = getSecondaryAuth();
+    if (!secAuth) return { ok: true };
+
+    try {
+      // Jika user sedang mengganti password akunnya sendiri yang sedang login
+      if (fbAuth && fbAuth.currentUser && (fbAuth.currentUser.email || '').toLowerCase() === email) {
+        try {
+          await fbAuth.currentUser.updatePassword(newPassword);
+          return { ok: true };
+        } catch (selfErr) {
+          // Jika login pakai Google tanpa password, link dengan EmailAuthProvider
+          if (selfErr && selfErr.code === 'auth/requires-recent-login') {
+            return {
+              ok: false,
+              message: 'Silakan keluar dan login ulang terlebih dahulu untuk mengganti password akun Anda sendiri.'
+            };
+          }
+          try {
+            const cred = firebase.auth.EmailAuthProvider.credential(email, newPassword);
+            await fbAuth.currentUser.linkWithCredential(cred);
+            return { ok: true };
+          } catch (linkErr) {
+            return { ok: false, message: linkErr.message };
+          }
+        }
+      }
+
+      // Untuk akun anggota tim lain:
+      if (oldPassword && oldPassword !== newPassword) {
+        try {
+          const res = await secAuth.signInWithEmailAndPassword(email, oldPassword);
+          await res.user.updatePassword(newPassword);
+          await secAuth.signOut();
+          return { ok: true };
+        } catch (updErr) {
+          if (updErr && (updErr.code === 'auth/user-not-found' || updErr.code === 'auth/invalid-credential')) {
+            // Belum pernah dibuat di Firebase Auth -> buat baru
+            try {
+              await secAuth.createUserWithEmailAndPassword(email, newPassword);
+              await secAuth.signOut();
+              return { ok: true };
+            } catch (createErr) {
+              await secAuth.signOut().catch(() => {});
+              if (createErr && createErr.code === 'auth/email-already-in-use') {
+                return {
+                  ok: false,
+                  message:
+                    'Email sudah terdaftar di Firebase Auth dengan password berbeda. Hapus user di Firebase Authentication Console lalu simpan ulang di sini.'
+                };
+              }
+              return { ok: false, message: createErr.message };
+            }
+          }
+          await secAuth.signOut().catch(() => {});
+          return { ok: false, message: updErr.message };
+        }
+      }
+
+      // Pembuatan akun baru (atau belum ada oldPassword)
+      try {
+        await secAuth.createUserWithEmailAndPassword(email, newPassword);
+        await secAuth.signOut();
+        return { ok: true };
+      } catch (createErr) {
+        await secAuth.signOut().catch(() => {});
+        if (createErr && createErr.code === 'auth/email-already-in-use') {
+          return { ok: true, note: 'already-exists' };
+        }
+        return { ok: false, message: createErr.message };
+      }
+    } catch (err) {
+      await secAuth.signOut().catch(() => {});
+      return { ok: false, message: err.message };
+    }
+  }
+
+  async function handleEmailSignIn(e) {
+    e.preventDefault();
+    if (!fbAuth) return;
+    const email = elLoginEmailInput.value.trim().toLowerCase();
+    const password = elLoginPasswordInput.value;
+
+    if (!email || !password) {
+      showAuthScreen('Masukkan email dan password Anda.', false);
+      return;
+    }
+
+    elBtnEmailSignIn.disabled = true;
+    elBtnEmailSignIn.textContent = 'Memeriksa...';
+    elAuthAlertBox.hidden = true;
+
+    try {
+      await fbAuth.signInWithEmailAndPassword(email, password);
+      elLoginPasswordInput.value = '';
+    } catch (err) {
+      let msg = 'Gagal masuk. Periksa kembali email dan password Anda.';
+      if (err && (err.code === 'auth/invalid-credential' || err.code === 'auth/wrong-password' || err.code === 'auth/user-not-found')) {
+        msg = 'Email atau password salah. Hubungi Super User jika lupa password.';
+      } else if (err && err.code === 'auth/too-many-requests') {
+        msg = 'Terlalu banyak percobaan gagal. Coba lagi beberapa menit lagi.';
+      } else if (err && err.message) {
+        msg = err.message;
+      }
+      showAuthScreen(msg, false);
+    } finally {
+      elBtnEmailSignIn.disabled = false;
+      elBtnEmailSignIn.textContent = 'Masuk';
+    }
   }
 
   async function handleGoogleSignIn() {
@@ -1281,10 +1411,6 @@
           : ''
       }
       <div class="card-meta">
-        <span class="meta-item meta-pic" title="PIC: ${escapeHtml(product.pic || 'Belum ditentukan')}">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-          <span>${escapeHtml(product.pic || 'Belum ada PIC')}</span>
-        </span>
         <div class="meta-badges">
           ${
             launchInfo
@@ -1294,24 +1420,9 @@
                 </span>`
               : ''
           }
-          ${
-            margin
-              ? `<span class="mini-tag margin-tag" title="Estimasi Margin: ${formatRupiah(margin.nominal)}">
-                  ${margin.percent.toFixed(0)}%
-                </span>`
-              : ''
-          }
-          ${
-            linkCount > 0
-              ? `<span class="mini-tag drive-tag" title="${linkCount} Link Google Drive">
-                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
-                  ${linkCount}
-                </span>`
-              : ''
-          }
         </div>
+        ${product.updatedBy ? `<span class="card-updated-by" style="margin-top:0;">${escapeHtml(product.updatedBy)}</span>` : ''}
       </div>
-      ${product.updatedBy ? `<span class="card-updated-by">Update: ${escapeHtml(product.updatedBy)}</span>` : ''}
     `;
 
     card.addEventListener('click', () => openProductModal(product.id));
@@ -1423,7 +1534,7 @@
                     const isWarn = p.status !== 'blocker';
                     const statusInfo = STATUS_META[p.status] || STATUS_META.perlu_perhatian;
                     const noteText =
-                      p.blockerNote || p.shortNote || 'Belum ada catatan kendala tertulis. Klik untuk melengkapi.';
+                      getLatestStageNote(p, cols) || p.blockerNote || 'Belum ada catatan. Klik untuk melengkapi.';
                     return `
                       <div class="issue-card ${isWarn ? 'issue-warn' : ''}" data-open-product="${escapeHtml(p.id)}">
                         <div class="issue-card-top">
@@ -1434,7 +1545,7 @@
                         <p>${isWarn ? '⚠️' : '⛔'} ${escapeHtml(noteText)}</p>
                         <div class="issue-card-foot">
                           <span>Tahap: <strong>${escapeHtml(col.shortTitle)}</strong> (${getProductProgress(p, cols)}%)</span>
-                          <span>PIC: ${escapeHtml(p.pic || '-')}</span>
+                          <span>${p.updatedBy ? `Update: ${escapeHtml(p.updatedBy)}` : ''}</span>
                         </div>
                       </div>
                     `;
@@ -1510,7 +1621,7 @@
                 <tr data-open-product="${escapeHtml(p.id)}">
                   <td>
                     <span class="table-prod-name">${escapeHtml(p.name)}</span>
-                    <span class="table-prod-pic">PIC: ${escapeHtml(p.pic || '-')}</span>
+                    ${p.updatedBy ? `<span class="table-prod-pic">Update: ${escapeHtml(p.updatedBy)}</span>` : ''}
                   </td>
                   <td><span class="brand-badge" style="${getBrandColorStyle(p.brand)}">${escapeHtml(p.brand)}</span></td>
                   <td><span style="font-weight:600;color:var(--text-secondary)">${escapeHtml(col.title)}</span></td>
@@ -1743,8 +1854,6 @@
       fColumn.value = product.columnId;
       fStatus.value = product.status;
       fTargetLaunch.value = product.targetLaunch || '';
-      fPic.value = product.pic || '';
-      fBlockerNote.value = product.blockerNote || '';
       modalStageNotes = { ...(product.stageNotes || {}) };
     } else {
       const boardBrands = getActiveBrands();
@@ -1755,8 +1864,6 @@
       fColumn.value = targetCol;
       fStatus.value = targetCol === 'done' ? 'done' : targetCol === 'cancel' ? 'cancel' : 'on_track';
       fTargetLaunch.value = '';
-      fPic.value = isCloudMode ? currentUser.name : '';
-      fBlockerNote.value = '';
       modalStageNotes = {};
     }
 
@@ -1817,9 +1924,7 @@
         columnId: fColumn.value,
         status: fStatus.value,
         targetLaunch: fTargetLaunch.value,
-        pic: fPic.value,
         shortNote: latestNote,
-        blockerNote: fBlockerNote.value,
         stageNotes: collectedNotes,
         updatedBy: isCloudMode ? currentUser.name : '',
         updatedAt: now
@@ -2255,6 +2360,10 @@
     elTeamNameInput.value = '';
     elTeamEmailInput.value = '';
     elTeamEmailInput.disabled = false;
+    elTeamPasswordInput.value = '';
+    elTeamPasswordInput.placeholder = 'Minimal 6 karakter (hanya Super User yang bisa mengganti)';
+    elTeamPasswordLabel.innerHTML = 'Password Akun <span class="req">*</span>';
+    elTeamPasswordHint.textContent = 'Hanya Super User yang dapat menetapkan atau mengganti password akun ini.';
     elTeamRoleSelect.value = 'user';
     elBtnTeamSubmit.textContent = 'Simpan Akun';
     elBtnTeamCancelEdit.hidden = true;
@@ -2318,10 +2427,12 @@
     elTeamModalBackdrop.hidden = true;
   }
 
-  function handleTeamFormSubmit(e) {
+  async function handleTeamFormSubmit(e) {
     e.preventDefault();
+    const isEdit = Boolean(elTeamEditOriginalEmail.value);
     const name = elTeamNameInput.value.trim();
     const email = elTeamEmailInput.value.trim().toLowerCase();
+    const passwordInput = elTeamPasswordInput.value.trim();
     const role = elTeamRoleSelect.value === 'super_user' ? 'super_user' : 'user';
 
     if (!name) {
@@ -2331,7 +2442,18 @@
     }
     if (!email || !email.includes('@')) {
       elTeamEmailInput.focus();
-      showToast('Masukkan alamat email Google (Gmail) yang valid.', 'error');
+      showToast('Masukkan alamat email yang valid.', 'error');
+      return;
+    }
+
+    if (!isEdit && passwordInput.length < 6) {
+      elTeamPasswordInput.focus();
+      showToast('Password wajib diisi minimal 6 karakter untuk akun baru.', 'error');
+      return;
+    }
+    if (isEdit && passwordInput.length > 0 && passwordInput.length < 6) {
+      elTeamPasswordInput.focus();
+      showToast('Password baru minimal 6 karakter.', 'error');
       return;
     }
 
@@ -2345,27 +2467,49 @@
       return;
     }
 
-    const record = {
-      email,
-      name,
-      role,
-      allowedBoards,
-      addedAt: new Date().toISOString()
-    };
-
     if (!Array.isArray(workspace.users)) workspace.users = [];
     const idx = workspace.users.findIndex((u) => u.email === email);
-    if (idx >= 0) {
-      record.addedAt = workspace.users[idx].addedAt || record.addedAt;
-      workspace.users[idx] = record;
-    } else {
-      workspace.users.push(record);
-    }
+    const existingUser = idx >= 0 ? workspace.users[idx] : null;
+    const oldPassword = existingUser ? existingUser.password || '' : '';
+    const finalPassword = passwordInput || oldPassword;
 
-    persistUserRecord(record);
-    resetTeamForm();
-    renderTeamMembersList();
-    showToast(`Akun "${name}" (${email}) berhasil disimpan.`, 'success');
+    elBtnTeamSubmit.disabled = true;
+    elBtnTeamSubmit.textContent = 'Menyimpan...';
+
+    try {
+      if (isCloudMode && passwordInput) {
+        const authRes = await syncTeamUserAuthCredential(email, passwordInput, oldPassword);
+        if (!authRes.ok) {
+          showToast(`Gagal mengatur password di Firebase: ${authRes.message}`, 'error');
+          return;
+        }
+      }
+
+      const record = {
+        email,
+        name,
+        role,
+        allowedBoards,
+        password: finalPassword,
+        addedAt: existingUser ? existingUser.addedAt || new Date().toISOString() : new Date().toISOString()
+      };
+
+      if (idx >= 0) workspace.users[idx] = record;
+      else workspace.users.push(record);
+
+      await persistUserRecord(record);
+      resetTeamForm();
+      renderTeamMembersList();
+      showToast(
+        passwordInput && isEdit
+          ? `Akun & password baru untuk "${name}" berhasil diperbarui.`
+          : `Akun "${name}" (${email}) berhasil disimpan.`,
+        'success'
+      );
+    } finally {
+      elBtnTeamSubmit.disabled = false;
+      elBtnTeamSubmit.textContent = isEdit ? 'Perbarui Akun' : 'Simpan Akun';
+    }
   }
 
   // ================= EXPORT / IMPORT / RESET =================
@@ -2652,6 +2796,7 @@
   // ================= EVENT LISTENERS =================
   function bindEvents() {
     // Auth buttons
+    elEmailLoginForm.addEventListener('submit', handleEmailSignIn);
     elBtnGoogleSignIn.addEventListener('click', handleGoogleSignIn);
     elBtnAuthSignOut.addEventListener('click', handleSignOut);
     elBtnSignOutTop.addEventListener('click', () => {
@@ -2714,6 +2859,12 @@
         elTeamNameInput.value = u.name || '';
         elTeamEmailInput.value = u.email;
         elTeamEmailInput.disabled = true;
+        elTeamPasswordInput.value = '';
+        elTeamPasswordInput.placeholder = 'Kosongkan jika tidak ingin mengganti password';
+        elTeamPasswordLabel.innerHTML = 'Ganti Password (Khusus Super User — Opsional)';
+        elTeamPasswordHint.textContent = u.password
+          ? 'Password saat ini tersimpan. Isi kolom di atas (min. 6 karakter) untuk mengganti password akun ini.'
+          : 'Isi kolom di atas (min. 6 karakter) untuk menetapkan password login Email/Password bagi akun ini.';
         elTeamRoleSelect.value = u.role === 'super_user' ? 'super_user' : 'user';
         elBtnTeamSubmit.textContent = 'Perbarui Akun';
         elBtnTeamCancelEdit.hidden = false;

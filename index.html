@@ -28,9 +28,23 @@
         </svg>
       </div>
       <h1 id="authScreenTitle">Kanban R&amp;D Produk</h1>
-      <p class="auth-subtitle" id="authScreenSubtitle">Masuk dengan akun Google Anda untuk mengakses papan Kanban secara real-time di PC dan HP.</p>
+      <p class="auth-subtitle" id="authScreenSubtitle">Masuk dengan email &amp; password akun Anda untuk mengakses papan Kanban secara real-time di PC dan HP.</p>
 
       <div class="auth-alert" id="authAlertBox" hidden></div>
+
+      <form id="emailLoginForm" class="auth-form" novalidate>
+        <div class="form-field">
+          <label for="loginEmailInput">Email</label>
+          <input type="email" id="loginEmailInput" required autocomplete="email" placeholder="nama@email.com" />
+        </div>
+        <div class="form-field">
+          <label for="loginPasswordInput">Password</label>
+          <input type="password" id="loginPasswordInput" required autocomplete="current-password" placeholder="Masukkan password Anda" />
+        </div>
+        <button type="submit" class="btn btn-primary btn-auth-submit" id="btnEmailSignIn">Masuk</button>
+      </form>
+
+      <div class="auth-divider" id="authDivider"><span>atau</span></div>
 
       <button type="button" class="btn-google-login" id="btnGoogleSignIn">
         <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
@@ -43,10 +57,10 @@
       </button>
 
       <button type="button" class="btn btn-ghost btn-sm" id="btnAuthSignOut" hidden style="margin-top:10px;">
-        Ganti Akun Google
+        Ganti Akun
       </button>
 
-      <p class="auth-footnote">Sinkronisasi real-time via Firebase (Google). Akses dibatasi khusus akun terdaftar.</p>
+      <p class="auth-footnote">Password hanya dapat dibuat dan diganti oleh Super User. Hubungi Super User jika lupa password.</p>
     </div>
   </div>
 
@@ -304,16 +318,6 @@
               <label for="fieldTargetLaunch">Target Launching / Deadline</label>
               <input type="date" id="fieldTargetLaunch" />
             </div>
-
-            <div class="form-field form-field-full">
-              <label for="fieldPic">PIC (Penanggung Jawab)</label>
-              <input type="text" id="fieldPic" placeholder="Contoh: Tim R&D, drh. Agus, Desain..." />
-            </div>
-
-            <div class="form-field form-field-full" id="blockerNoteWrapper">
-              <label for="fieldBlockerNote">Catatan Kendala / Blocker (atau Alasan Cancel)</label>
-              <input type="text" id="fieldBlockerNote" placeholder="Tulis kendala, hal yang sedang ditunggu, atau alasan pembatalan jika Cancel..." />
-            </div>
           </div>
         </div>
 
@@ -537,8 +541,15 @@
               <input type="text" id="teamNameInput" required placeholder="Contoh: Rina (R&D), Budi (Desain)" />
             </div>
             <div class="form-field">
-              <label for="teamEmailInput">Email Google (Gmail) <span class="req">*</span></label>
-              <input type="email" id="teamEmailInput" required placeholder="contoh@gmail.com" />
+              <label for="teamEmailInput">Email Login <span class="req">*</span></label>
+              <input type="email" id="teamEmailInput" required placeholder="contoh@email.com" />
+            </div>
+            <div class="form-field form-field-full">
+              <label for="teamPasswordInput" id="teamPasswordLabel">Password Akun <span class="req">*</span></label>
+              <div class="password-input-row">
+                <input type="text" id="teamPasswordInput" minlength="6" placeholder="Minimal 6 karakter (hanya Super User yang bisa mengganti)" autocomplete="new-password" />
+              </div>
+              <small class="field-hint" id="teamPasswordHint">Hanya Super User yang dapat menetapkan atau mengganti password akun ini.</small>
             </div>
             <div class="form-field form-field-full">
               <label for="teamRoleSelect">Peran &amp; Level Akses</label>
