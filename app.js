@@ -32,7 +32,7 @@
   let activeStatus = 'all';
   let searchQuery = '';
   let draggedProductId = null;
-  let modalDriveLinks = [];
+  let modalStageNotes = {};
   let selectedNewBrandColor = 'purple';
   let selectedNewColumnColor = '#6366F1';
   let quickBrandCallback = null;
@@ -105,27 +105,12 @@
   const fStatus = document.getElementById('fieldStatus');
   const fTargetLaunch = document.getElementById('fieldTargetLaunch');
   const fPic = document.getElementById('fieldPic');
-  const fShortNote = document.getElementById('fieldShortNote');
   const fBlockerNote = document.getElementById('fieldBlockerNote');
-  const fDescription = document.getElementById('fieldDescription');
-  const fProgressNotes = document.getElementById('fieldProgressNotes');
-  const fHpp = document.getElementById('fieldHpp');
-  const fSellingPrice = document.getElementById('fieldSellingPrice');
-  const fEvaluationNotes = document.getElementById('fieldEvaluationNotes');
   const elBtnQuickAddBrand = document.getElementById('btnQuickAddBrand');
 
-  // Finance Preview
-  const elMarginPreview = document.getElementById('marginPreview');
-  const elMarginNominal = document.getElementById('marginNominal');
-  const elMarginPercent = document.getElementById('marginPercent');
-
-  // Drive Links
-  const elDriveLinksList = document.getElementById('driveLinksList');
-  const elDriveLinkCountBadge = document.getElementById('driveLinkCountBadge');
-  const elNewLinkLabel = document.getElementById('newLinkLabel');
-  const elNewLinkUrl = document.getElementById('newLinkUrl');
-  const elBtnAddDriveLink = document.getElementById('btnAddDriveLink');
-  const elLinkPresetChips = document.getElementById('linkPresetChips');
+  // Stage Notes (Catatan per Kolom)
+  const elStageNotesList = document.getElementById('stageNotesList');
+  const elStageNotesCountBadge = document.getElementById('stageNotesCountBadge');
 
   // Brand Manager Modal Elements
   const elBtnOpenBrandModal = document.getElementById('btnOpenBrandModal');
@@ -375,6 +360,61 @@
     };
   }
 
+  function getStageColumnsDescending(currentColId, cols = getActiveColumns(), existingNotes = {}) {
+    if (!Array.isArray(cols) || cols.length === 0) return [];
+    const currentIdx = cols.findIndex((c) => c.id === currentColId);
+    const ordered = [];
+    const seen = new Set();
+
+    const addCol = (c) => {
+      if (c && !seen.has(c.id)) {
+        seen.add(c.id);
+        ordered.push(c);
+      }
+    };
+
+    if (currentIdx !== -1) {
+      const currentCol = cols[currentIdx];
+      addCol(currentCol);
+
+      if (currentCol.id === 'cancel' || currentCol.id === 'done') {
+        // Tambahkan seluruh kolom workflow (non-terminal) dari yang paling tinggi sampai kolom no 1
+        for (let i = cols.length - 1; i >= 0; i--) {
+          const c = cols[i];
+          if (c.id !== 'done' && c.id !== 'cancel') addCol(c);
+        }
+      } else {
+        // Mundur dari kolom sebelum tahap saat ini sampai kolom no 1
+        for (let i = currentIdx - 1; i >= 0; i--) {
+          const c = cols[i];
+          if (c.id !== 'done' && c.id !== 'cancel') addCol(c);
+        }
+      }
+    } else {
+      addCol(cols[0]);
+    }
+
+    // Jika masih ada kolom lain yang pernah terisi catatan, tetap tampilkan agar tidak hilang
+    Object.keys(existingNotes || {}).forEach((colId) => {
+      if (!seen.has(colId) && String(existingNotes[colId] || '').trim()) {
+        const found = cols.find((c) => c.id === colId);
+        if (found) addCol(found);
+      }
+    });
+
+    return ordered;
+  }
+
+  function getLatestStageNote(product, cols = getActiveColumns()) {
+    const notes = product.stageNotes || {};
+    const ordered = getStageColumnsDescending(product.columnId, cols, notes);
+    for (const c of ordered) {
+      const txt = String(notes[c.id] || '').trim();
+      if (txt) return txt;
+    }
+    return String(product.shortNote || product.description || '').trim();
+  }
+
   function sanitizeProduct(item, cols) {
     const validColIds = new Set(cols.map((c) => c.id));
     const fallbackCol = cols[0] ? cols[0].id : 'ideation';
@@ -395,6 +435,21 @@
           }))
       : [];
 
+    const stageNotes = {};
+    if (item.stageNotes && typeof item.stageNotes === 'object') {
+      Object.entries(item.stageNotes).forEach(([k, v]) => {
+        const val = String(v ?? '').trim();
+        if (val) stageNotes[k] = val;
+      });
+    }
+    // Migrasi otomatis catatan lama ke kolom saat ini jika stageNotes masih kosong
+    if (Object.keys(stageNotes).length === 0) {
+      const legacyNote = String(item.shortNote || item.progressNotes || item.description || '').trim();
+      if (legacyNote) {
+        stageNotes[colId] = legacyNote;
+      }
+    }
+
     return {
       id: item.id || generateId('prod'),
       brand: String(item.brand || 'UMUM').trim().toUpperCase(),
@@ -407,6 +462,7 @@
       blockerNote: String(item.blockerNote || '').trim(),
       description: String(item.description || '').trim(),
       progressNotes: String(item.progressNotes || '').trim(),
+      stageNotes,
       hpp: item.hpp === '' || item.hpp === null || item.hpp === undefined ? null : Number(item.hpp),
       sellingPrice:
         item.sellingPrice === '' || item.sellingPrice === null || item.sellingPrice === undefined
@@ -977,6 +1033,7 @@
       if (activeBrand !== 'ALL' && p.brand !== activeBrand) return false;
       if (activeStatus !== 'all' && p.status !== activeStatus) return false;
       if (q) {
+        const stageNoteTexts = Object.values(p.stageNotes || {}).join(' ');
         const haystack = [
           p.name,
           p.brand,
@@ -985,7 +1042,8 @@
           p.description,
           p.progressNotes,
           p.blockerNote,
-          p.evaluationNotes
+          p.evaluationNotes,
+          stageNoteTexts
         ]
           .join(' ')
           .toLowerCase();
@@ -1191,7 +1249,7 @@
     const margin = calculateMargin(product.hpp, product.sellingPrice);
     const linkCount = product.driveLinks ? product.driveLinks.length : 0;
 
-    const notePreview = product.shortNote || product.description || '';
+    const notePreview = getLatestStageNote(product);
     const showBlockerStrip =
       product.blockerNote &&
       (product.status === 'blocker' || product.status === 'perlu_perhatian' || product.status === 'cancel');
@@ -1445,7 +1503,7 @@
               const col = getColumnById(p.columnId, cols);
               const pct = getProductProgress(p, cols);
               const statusInfo = STATUS_META[p.status] || STATUS_META.on_track;
-              const issueText = p.blockerNote || p.shortNote || '—';
+              const issueText = p.blockerNote || getLatestStageNote(p, cols) || '—';
               const hasBlocker = p.status === 'blocker' || p.status === 'perlu_perhatian';
 
               return `
@@ -1618,53 +1676,47 @@
     elModalStageBadge.style.color = col.color;
   }
 
-  function updateMarginPreview() {
-    const hppVal = fHpp.value.trim();
-    const priceVal = fSellingPrice.value.trim();
-    const res = calculateMargin(hppVal === '' ? null : Number(hppVal), priceVal === '' ? null : Number(priceVal));
+  function renderModalStageNotes(selectedColId) {
+    const cols = getActiveColumns();
+    const orderedCols = getStageColumnsDescending(selectedColId, cols, modalStageNotes);
+    elStageNotesCountBadge.textContent = `${orderedCols.length} tahap`;
 
-    elMarginPreview.classList.remove('good', 'medium', 'low');
-    if (!res) {
-      elMarginNominal.textContent = '—';
-      elMarginPercent.textContent = '—';
-      return;
-    }
+    // Hitung nomor urut kolom workflow untuk badge angka
+    const colNumbers = {};
+    let num = 0;
+    cols.forEach((c) => {
+      if (c.id === 'done') colNumbers[c.id] = '✓';
+      else if (c.id === 'cancel') colNumbers[c.id] = '✕';
+      else {
+        num += 1;
+        colNumbers[c.id] = String(num);
+      }
+    });
 
-    elMarginNominal.textContent = formatRupiah(res.nominal);
-    elMarginPercent.textContent = `${res.percent.toFixed(1)}%`;
-
-    if (res.percent >= 40) elMarginPreview.classList.add('good');
-    else if (res.percent >= 20) elMarginPreview.classList.add('medium');
-    else elMarginPreview.classList.add('low');
-  }
-
-  function renderModalDriveLinks() {
-    elDriveLinkCountBadge.textContent = `${modalDriveLinks.length} link`;
-    if (modalDriveLinks.length === 0) {
-      elDriveLinksList.innerHTML =
-        '<div class="drive-link-empty">Belum ada link dokumen Google Drive. Tambahkan link riset, desain, atau uji sampel di bawah.</div>';
-      return;
-    }
-    elDriveLinksList.innerHTML = modalDriveLinks
-      .map(
-        (lnk) => `
-        <div class="drive-link-item" data-link-id="${escapeHtml(lnk.id)}">
-          <div class="drive-link-info">
-            <span class="drive-link-label">${escapeHtml(lnk.label)}</span>
-            <span class="drive-link-url" title="${escapeHtml(lnk.url)}">${escapeHtml(lnk.url)}</span>
+    elStageNotesList.innerHTML = orderedCols
+      .map((col, idx) => {
+        const isCurrent = col.id === selectedColId;
+        const val = modalStageNotes[col.id] || '';
+        const stepBadge = colNumbers[col.id] || String(orderedCols.length - idx);
+        return `
+          <div class="stage-note-card ${isCurrent ? 'is-current' : ''}">
+            <div class="stage-note-header">
+              <div class="stage-note-title-wrap">
+                <span class="stage-note-num" style="background:${col.color}">${escapeHtml(stepBadge)}</span>
+                <label class="stage-note-title" for="stageNote-${escapeHtml(col.id)}">${escapeHtml(col.title)}</label>
+              </div>
+              ${isCurrent ? '<span class="stage-note-current-badge">Kolom Saat Ini</span>' : ''}
+            </div>
+            <textarea
+              id="stageNote-${escapeHtml(col.id)}"
+              class="stage-note-textarea"
+              data-stage-note-col="${escapeHtml(col.id)}"
+              rows="${isCurrent ? 3 : 2}"
+              placeholder="Tulis catatan progres untuk tahap ${escapeHtml(col.title)}..."
+            >${escapeHtml(val)}</textarea>
           </div>
-          <div class="drive-link-actions">
-            <a href="${escapeHtml(lnk.url)}" target="_blank" rel="noopener noreferrer" class="btn-open-link" title="Buka di tab baru">
-              <span>Buka</span>
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
-            </a>
-            <button type="button" class="btn-remove-link" data-remove-link="${escapeHtml(lnk.id)}" title="Hapus link" aria-label="Hapus link">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-            </button>
-          </div>
-        </div>
-      `
-      )
+        `;
+      })
       .join('');
   }
 
@@ -1692,15 +1744,8 @@
       fStatus.value = product.status;
       fTargetLaunch.value = product.targetLaunch || '';
       fPic.value = product.pic || '';
-      fShortNote.value = product.shortNote || '';
       fBlockerNote.value = product.blockerNote || '';
-      fDescription.value = product.description || '';
-      fProgressNotes.value = product.progressNotes || '';
-      fHpp.value = product.hpp !== null && product.hpp !== undefined ? product.hpp : '';
-      fSellingPrice.value =
-        product.sellingPrice !== null && product.sellingPrice !== undefined ? product.sellingPrice : '';
-      fEvaluationNotes.value = product.evaluationNotes || '';
-      modalDriveLinks = (product.driveLinks || []).map((l) => ({ ...l }));
+      modalStageNotes = { ...(product.stageNotes || {}) };
     } else {
       const boardBrands = getActiveBrands();
       const defaultBrand = activeBrand !== 'ALL' ? activeBrand : boardBrands[0] ? boardBrands[0].name : 'UMUM';
@@ -1711,21 +1756,12 @@
       fStatus.value = targetCol === 'done' ? 'done' : targetCol === 'cancel' ? 'cancel' : 'on_track';
       fTargetLaunch.value = '';
       fPic.value = isCloudMode ? currentUser.name : '';
-      fShortNote.value = '';
       fBlockerNote.value = '';
-      fDescription.value = '';
-      fProgressNotes.value = '';
-      fHpp.value = '';
-      fSellingPrice.value = '';
-      fEvaluationNotes.value = '';
-      modalDriveLinks = [];
+      modalStageNotes = {};
     }
 
-    elNewLinkLabel.value = '';
-    elNewLinkUrl.value = '';
     updateModalStageBadge(fColumn.value);
-    updateMarginPreview();
-    renderModalDriveLinks();
+    renderModalStageNotes(fColumn.value);
 
     elModalBackdrop.hidden = false;
     setTimeout(() => fName.focus(), 50);
@@ -1733,24 +1769,6 @@
 
   function closeProductModal() {
     elModalBackdrop.hidden = true;
-  }
-
-  function handleAddDriveLink() {
-    const rawUrl = elNewLinkUrl.value.trim();
-    if (!rawUrl) {
-      elNewLinkUrl.focus();
-      showToast('Masukkan URL link Google Drive terlebih dahulu.', 'error');
-      return;
-    }
-    modalDriveLinks.push({
-      id: generateId('lnk'),
-      label: elNewLinkLabel.value.trim() || 'Dokumen Google Drive',
-      url: normalizeUrl(rawUrl)
-    });
-    elNewLinkLabel.value = '';
-    elNewLinkUrl.value = '';
-    renderModalDriveLinks();
-    showToast('Link dokumen ditambahkan.');
   }
 
   function handleFormSubmit(e) {
@@ -1772,19 +1790,27 @@
       return;
     }
 
-    if (elNewLinkUrl.value.trim()) {
-      modalDriveLinks.push({
-        id: generateId('lnk'),
-        label: elNewLinkLabel.value.trim() || 'Dokumen Google Drive',
-        url: normalizeUrl(elNewLinkUrl.value.trim())
-      });
-    }
-
     const existingId = fId.value;
+    const existingObj = existingId ? board.products.find((p) => p.id === existingId) : null;
     const now = new Date().toISOString();
+
+    // Kumpulkan semua catatan dari textarea yang sedang tampil + pertahankan catatan kolom lain
+    const collectedNotes = { ...modalStageNotes };
+    elStageNotesList.querySelectorAll('[data-stage-note-col]').forEach((ta) => {
+      const colId = ta.dataset.stageNoteCol;
+      const txt = ta.value.trim();
+      if (txt) collectedNotes[colId] = txt;
+      else delete collectedNotes[colId];
+    });
+
+    const latestNote = getLatestStageNote(
+      { columnId: fColumn.value, stageNotes: collectedNotes },
+      board.columns
+    );
 
     const payload = sanitizeProduct(
       {
+        ...(existingObj ? deepClone(existingObj) : {}),
         id: existingId || generateId('prod'),
         name,
         brand,
@@ -1792,14 +1818,9 @@
         status: fStatus.value,
         targetLaunch: fTargetLaunch.value,
         pic: fPic.value,
-        shortNote: fShortNote.value,
+        shortNote: latestNote,
         blockerNote: fBlockerNote.value,
-        description: fDescription.value,
-        progressNotes: fProgressNotes.value,
-        hpp: fHpp.value.trim() === '' ? null : Number(fHpp.value),
-        sellingPrice: fSellingPrice.value.trim() === '' ? null : Number(fSellingPrice.value),
-        driveLinks: modalDriveLinks,
-        evaluationNotes: fEvaluationNotes.value,
+        stageNotes: collectedNotes,
         updatedBy: isCloudMode ? currentUser.name : '',
         updatedAt: now
       },
@@ -2419,7 +2440,7 @@
         getProductProgress(p, cols),
         p.status,
         p.pic,
-        p.shortNote,
+        getLatestStageNote(p, cols),
         p.targetLaunch,
         p.blockerNote,
         p.description,
@@ -2937,6 +2958,7 @@
       if (fColumn.value === 'done') fStatus.value = 'done';
       else if (fColumn.value === 'cancel') fStatus.value = 'cancel';
       else if (fStatus.value === 'done' || fStatus.value === 'cancel') fStatus.value = 'on_track';
+      renderModalStageNotes(fColumn.value);
     });
 
     fStatus.addEventListener('change', () => {
@@ -2944,33 +2966,18 @@
       if (fStatus.value === 'done' && cols.some((c) => c.id === 'done')) {
         fColumn.value = 'done';
         updateModalStageBadge('done');
+        renderModalStageNotes('done');
       } else if (fStatus.value === 'cancel' && cols.some((c) => c.id === 'cancel')) {
         fColumn.value = 'cancel';
         updateModalStageBadge('cancel');
+        renderModalStageNotes('cancel');
       }
     });
 
-    fHpp.addEventListener('input', updateMarginPreview);
-    fSellingPrice.addEventListener('input', updateMarginPreview);
-
-    elLinkPresetChips.addEventListener('click', (e) => {
-      const chip = e.target.closest('.chip');
-      if (!chip) return;
-      elNewLinkLabel.value = chip.dataset.label;
-      elNewLinkUrl.focus();
-    });
-    elBtnAddDriveLink.addEventListener('click', handleAddDriveLink);
-    elNewLinkUrl.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        handleAddDriveLink();
-      }
-    });
-    elDriveLinksList.addEventListener('click', (e) => {
-      const rmBtn = e.target.closest('[data-remove-link]');
-      if (!rmBtn) return;
-      modalDriveLinks = modalDriveLinks.filter((l) => l.id !== rmBtn.dataset.removeLink);
-      renderModalDriveLinks();
+    elStageNotesList.addEventListener('input', (e) => {
+      const ta = e.target.closest('[data-stage-note-col]');
+      if (!ta) return;
+      modalStageNotes[ta.dataset.stageNoteCol] = ta.value;
     });
 
     elProductForm.addEventListener('submit', handleFormSubmit);
