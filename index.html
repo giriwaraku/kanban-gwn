@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261211b" />
+  <link rel="stylesheet" href="styles.css?v=20261211c" />
 </head>
 <body>
   <!-- Auth Gate Screen (tampil saat Firebase aktif & belum login / belum terdaftar) -->
@@ -101,7 +101,7 @@
           <span class="hide-xs">Kelola Tim</span>
         </button>
 
-        <button type="button" class="btn btn-secondary super-only" id="btnOpenColumnModal" title="Tambah, ubah, atau kurangi kolom pada papan aktif">
+        <button type="button" class="btn btn-secondary manager-only" id="btnOpenColumnModal" title="Tambah, ubah, atau kurangi kolom pada papan aktif">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
           <span class="hide-xs">Kolom</span>
         </button>
@@ -543,7 +543,7 @@
               <label for="teamRoleSelect">Peran &amp; Level Akses</label>
               <select id="teamRoleSelect">
                 <option value="user">User Terbatas — Hanya bisa mengakses papan yang dicentang</option>
-                <option value="standard_user">Standard User — Akses papan tertentu, bisa kelola kategori &amp; tambah User Terbatas di papan tersebut</option>
+                <option value="standard_user">Standard User — Akses papan tertentu, kelola kolom, kategori &amp; tambah User Terbatas di papan tersebut</option>
                 <option value="super_user">Super User — Akses semua papan, kelola kolom, papan &amp; semua tim</option>
               </select>
             </div>
@@ -587,8 +587,8 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 
-  <script src="firebase-config.js?v=20261211b"></script>
-  <script src="initial-data.js?v=20261211b"></script>
-  <script src="app.js?v=20261211b"></script>
+  <script src="firebase-config.js?v=20261211c"></script>
+  <script src="initial-data.js?v=20261211c"></script>
+  <script src="app.js?v=20261211c"></script>
 </body>
 </html>

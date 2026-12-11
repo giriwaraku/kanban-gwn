@@ -2186,7 +2186,7 @@
   }
 
   function openColumnModal() {
-    if (!isSuperUser()) return;
+    if (!canManageCategoriesAndTeam()) return;
     elNewColumnTitle.value = '';
     const presets = window.COLUMN_COLOR_PRESETS || [{ id: '#6366F1' }];
     selectedNewColumnColor = presets[getActiveColumns().length % presets.length].id;
