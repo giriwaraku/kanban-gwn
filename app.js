@@ -68,7 +68,6 @@
 
   // Multi-board Switcher
   const elBoardTabsList = document.getElementById('boardTabsList');
-  const elBtnRenameActiveBoard = document.getElementById('btnRenameActiveBoard');
   const elBtnNewBoardModal = document.getElementById('btnNewBoardModal');
 
   const elBoard = document.getElementById('kanbanBoard');
@@ -154,6 +153,7 @@
 
   // Team Modal Elements
   const elTeamModalBackdrop = document.getElementById('teamModalBackdrop');
+  const elTeamModalRoleBadge = document.getElementById('teamModalRoleBadge');
   const elBtnCloseTeamModal = document.getElementById('btnCloseTeamModal');
   const elBtnDoneTeamModal = document.getElementById('btnDoneTeamModal');
   const elTeamLocalNotice = document.getElementById('teamLocalNotice');
@@ -165,7 +165,10 @@
   const elTeamPasswordInput = document.getElementById('teamPasswordInput');
   const elTeamPasswordLabel = document.getElementById('teamPasswordLabel');
   const elTeamPasswordHint = document.getElementById('teamPasswordHint');
+  const elTeamRoleFieldWrap = document.getElementById('teamRoleFieldWrap');
   const elTeamRoleSelect = document.getElementById('teamRoleSelect');
+  const elTeamStandardScopeInfo = document.getElementById('teamStandardScopeInfo');
+  const elTeamStandardScopeText = document.getElementById('teamStandardScopeText');
   const elTeamAllowedBoardsWrap = document.getElementById('teamAllowedBoardsWrap');
   const elTeamBoardCheckboxes = document.getElementById('teamBoardCheckboxes');
   const elBtnTeamSubmit = document.getElementById('btnTeamSubmit');
@@ -178,6 +181,26 @@
   // ================= HELPERS =================
   function isSuperUser() {
     return currentUser && currentUser.role === 'super_user';
+  }
+
+  function isStandardUser() {
+    return currentUser && currentUser.role === 'standard_user';
+  }
+
+  function canManageCategoriesAndTeam() {
+    return isSuperUser() || isStandardUser();
+  }
+
+  function normalizeRole(rawRole) {
+    if (rawRole === 'super_user') return 'super_user';
+    if (rawRole === 'standard_user') return 'standard_user';
+    return 'user';
+  }
+
+  function getRoleLabel(role) {
+    if (role === 'super_user') return 'Super User';
+    if (role === 'standard_user') return 'Standard User';
+    return 'User Terbatas';
   }
 
   function escapeHtml(str) {
@@ -770,7 +793,8 @@
   function showMainApp() {
     elAuthGateScreen.hidden = true;
     elAppShell.hidden = false;
-    document.body.classList.toggle('role-limited', !isSuperUser());
+    document.body.classList.toggle('role-limited', currentUser.role === 'user');
+    document.body.classList.toggle('role-standard', currentUser.role === 'standard_user');
     renderUserProfile();
     renderAll();
   }
@@ -779,7 +803,7 @@
     const name = currentUser.name || currentUser.email || 'Pengguna';
     elUserDisplayName.textContent = name;
     elUserAvatarInitial.textContent = name.charAt(0).toUpperCase();
-    elUserRoleTag.textContent = isSuperUser() ? 'Super User' : 'Tim';
+    elUserRoleTag.textContent = getRoleLabel(currentUser.role);
     elUserRoleTag.classList.toggle('role-user', !isSuperUser());
     elBtnSignOutTop.hidden = !isCloudMode;
   }
@@ -818,13 +842,15 @@
     });
     batch.set(fbDb.collection('users').doc(email), ownerUser);
 
-    (seed.users || []).forEach((u) => {
+      (seed.users || []).forEach((u) => {
       if (u && u.email && u.email.toLowerCase() !== email) {
         batch.set(fbDb.collection('users').doc(u.email.toLowerCase()), {
           email: u.email.toLowerCase(),
           name: u.name || u.email,
-          role: u.role === 'super_user' ? 'super_user' : 'user',
+          role: normalizeRole(u.role),
           allowedBoards: Array.isArray(u.allowedBoards) ? u.allowedBoards : [],
+          password: u.password || '',
+          createdBy: u.createdBy || email,
           addedAt: u.addedAt || new Date().toISOString()
         });
       }
@@ -941,11 +967,13 @@
             return;
           }
           const data = doc.data();
-          const roleChanged = data.role !== currentUser.role;
-          currentUser = { ...currentUser, ...data };
+          const normalized = normalizeRole(data.role);
+          const roleChanged = normalized !== currentUser.role;
+          currentUser = { ...currentUser, ...data, role: normalized };
           renderUserProfile();
           if (roleChanged) {
-            document.body.classList.toggle('role-limited', !isSuperUser());
+            document.body.classList.toggle('role-limited', currentUser.role === 'user');
+            document.body.classList.toggle('role-standard', currentUser.role === 'standard_user');
             startCloudListeners();
             return;
           }
@@ -955,6 +983,22 @@
       );
 
     cloudUnsubscribers.push(unsubSelf);
+
+    // Jika Standard User, subscribe juga ke daftar User Terbatas yang dibuat olehnya
+    if (isStandardUser()) {
+      const unsubMyTeam = fbDb
+        .collection('users')
+        .where('createdBy', '==', currentUser.email)
+        .onSnapshot(
+          (snap) => {
+            workspace.users = snap.docs.map((d) => d.data());
+            if (!elTeamModalBackdrop.hidden) renderTeamMembersList();
+          },
+          (err) => console.warn('Standard user team snapshot error:', err)
+        );
+      cloudUnsubscribers.push(unsubMyTeam);
+    }
+
     cloudUnsubscribers.push(() => {
       for (const unsub of boardUnsubs.values()) unsub();
       boardUnsubs.clear();
@@ -1001,7 +1045,7 @@
         currentUser = {
           email,
           name: profile.name || fbUser.displayName || email.split('@')[0],
-          role: profile.role === 'super_user' ? 'super_user' : 'user',
+          role: normalizeRole(profile.role),
           allowedBoards: Array.isArray(profile.allowedBoards) ? profile.allowedBoards : []
         };
         showMainApp();
@@ -1211,10 +1255,17 @@
     elBoardTabsList.innerHTML = visible
       .map((b) => {
         const isActive = b.id === workspace.activeBoardId;
+        const renameBtn =
+          isActive && isSuperUser()
+            ? `<span class="board-tab-rename-btn" role="button" tabindex="0" data-rename-board-id="${escapeHtml(b.id)}" title="Ganti Nama Papan" aria-label="Ganti Nama Papan">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+              </span>`
+            : '';
         return `
           <button type="button" class="board-tab-pill ${isActive ? 'active' : ''}" data-board-id="${escapeHtml(b.id)}" role="tab" aria-selected="${isActive}">
             <span>${escapeHtml(b.name)}</span>
             <span class="board-tab-count">${b.products.length}</span>
+            ${renameBtn}
           </button>
         `;
       })
@@ -1580,8 +1631,8 @@
             <span class="dash-panel-sub">Rata-rata persentase penyelesaian di papan "${escapeHtml(board.name)}"</span>
           </div>
           ${
-            isSuperUser()
-              ? '<button type="button" class="btn btn-secondary btn-sm" id="dashManageBrandBtn">+ Kelola Brand</button>'
+            canManageCategoriesAndTeam()
+              ? '<button type="button" class="btn btn-secondary btn-sm" id="dashManageBrandBtn" title="Kelola &amp; Tambah Kategori">⚙ Kategori</button>'
               : ''
           }
         </div>
@@ -2006,7 +2057,7 @@
     if (!board) return;
     const boardBrands = getActiveBrands();
     if (elBrandModalBoardBadge) elBrandModalBoardBadge.textContent = `Papan: ${board.name}`;
-    elBrandTotalCount.textContent = `${boardBrands.length} kategori/brand`;
+    elBrandTotalCount.textContent = `${boardBrands.length} kategori`;
     elBrandManageList.innerHTML = boardBrands
       .map((b) => {
         const count = countBrandInActiveBoard(b.name);
@@ -2016,9 +2067,14 @@
               <span class="brand-badge" style="${getBrandColorStyle(b.name, boardBrands)}">${escapeHtml(b.name)}</span>
               <span class="brand-manage-count">${count} kartu</span>
             </div>
-            <button type="button" class="btn-remove-link" data-delete-brand="${escapeHtml(b.name)}" title="${count > 0 ? 'Tidak bisa dihapus karena masih dipakai di kartu' : 'Hapus'}" ${count > 0 ? 'disabled style="opacity:0.35;cursor:not-allowed;"' : ''}>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
-            </button>
+            <div class="column-manage-actions">
+              <button type="button" class="mini-icon-btn" data-rename-brand="${escapeHtml(b.name)}" title="Ubah nama kategori" aria-label="Ubah nama kategori">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+              </button>
+              <button type="button" class="btn-remove-link" data-delete-brand="${escapeHtml(b.name)}" title="${count > 0 ? 'Tidak bisa dihapus karena masih dipakai di kartu' : 'Hapus kategori'}" ${count > 0 ? 'disabled style="opacity:0.35;cursor:not-allowed;"' : ''}>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+              </button>
+            </div>
           </div>
         `;
       })
@@ -2026,7 +2082,7 @@
   }
 
   function openBrandModal(onAddedCallback = null) {
-    if (!isSuperUser()) return;
+    if (!canManageCategoriesAndTeam()) return;
     quickBrandCallback = onAddedCallback;
     elNewBrandName.value = '';
     const boardBrands = getActiveBrands();
@@ -2338,7 +2394,17 @@
   }
 
   function updateTeamRoleVisibility() {
-    elTeamAllowedBoardsWrap.hidden = elTeamRoleSelect.value === 'super_user';
+    const board = getActiveBoard();
+    if (isStandardUser()) {
+      elTeamRoleFieldWrap.hidden = true;
+      elTeamAllowedBoardsWrap.hidden = true;
+      elTeamStandardScopeInfo.hidden = false;
+      elTeamStandardScopeText.innerHTML = `<strong>Akses Standard User:</strong> Tim yang Anda tambahkan otomatis menjadi <strong>User Terbatas</strong> dan hanya dapat mengakses papan <strong>${escapeHtml(board ? board.name : '-')}</strong>.`;
+    } else {
+      elTeamRoleFieldWrap.hidden = false;
+      elTeamStandardScopeInfo.hidden = true;
+      elTeamAllowedBoardsWrap.hidden = elTeamRoleSelect.value === 'super_user';
+    }
   }
 
   function resetTeamForm() {
@@ -2348,9 +2414,11 @@
     elTeamEmailInput.value = '';
     elTeamEmailInput.disabled = false;
     elTeamPasswordInput.value = '';
-    elTeamPasswordInput.placeholder = 'Minimal 6 karakter (hanya Super User yang bisa mengganti)';
+    elTeamPasswordInput.placeholder = 'Minimal 6 karakter';
     elTeamPasswordLabel.innerHTML = 'Password Akun <span class="req">*</span>';
-    elTeamPasswordHint.textContent = 'Hanya Super User yang dapat menetapkan atau mengganti password akun ini.';
+    elTeamPasswordHint.textContent = isStandardUser()
+      ? 'Tetapkan password login untuk User Terbatas di papan ini.'
+      : 'Hanya Super User yang dapat menetapkan atau mengganti password akun ini.';
     elTeamRoleSelect.value = 'user';
     elBtnTeamSubmit.textContent = 'Simpan Akun';
     elBtnTeamCancelEdit.hidden = true;
@@ -2358,13 +2426,28 @@
     updateTeamRoleVisibility();
   }
 
+  function getManageableTeamUsers() {
+    const allUsers = workspace.users || [];
+    if (isSuperUser()) return allUsers;
+    const board = getActiveBoard();
+    if (!board) return [];
+    return allUsers.filter(
+      (u) =>
+        u.role === 'user' &&
+        u.createdBy === currentUser.email &&
+        Array.isArray(u.allowedBoards) &&
+        u.allowedBoards.includes(board.id)
+    );
+  }
+
   function renderTeamMembersList() {
-    const users = workspace.users || [];
+    const users = getManageableTeamUsers();
     elTeamTotalCount.textContent = `${users.length} akun`;
 
     if (users.length === 0) {
-      elTeamMembersList.innerHTML =
-        '<div class="drive-link-empty">Belum ada akun tim terdaftar. Tambahkan email Google Anda atau anggota tim di form atas.</div>';
+      elTeamMembersList.innerHTML = isStandardUser()
+        ? '<div class="drive-link-empty">Belum ada User Terbatas yang Anda tambahkan untuk papan ini.</div>'
+        : '<div class="drive-link-empty">Belum ada akun tim terdaftar. Tambahkan email dan password anggota tim di form atas.</div>';
       return;
     }
 
@@ -2372,8 +2455,11 @@
 
     elTeamMembersList.innerHTML = users
       .map((u) => {
-        const isSuper = u.role === 'super_user';
+        const role = normalizeRole(u.role);
+        const isSuper = role === 'super_user';
+        const isStandard = role === 'standard_user';
         const isSelf = isCloudMode && u.email === currentUser.email;
+        const badgeCls = isSuper ? 'super' : isStandard ? 'standard' : 'limited';
         const boardNames = isSuper
           ? 'Akses penuh ke semua papan Kanban'
           : (u.allowedBoards || []).map((id) => boardMap[id]).filter(Boolean).join(', ') || 'Belum ada papan dipilih';
@@ -2383,7 +2469,7 @@
             <div class="team-item-info">
               <div class="team-item-top">
                 <span class="team-item-name">${escapeHtml(u.name || u.email)}</span>
-                <span class="role-badge ${isSuper ? 'super' : 'limited'}">${isSuper ? 'Super User' : 'User Terbatas'}</span>
+                <span class="role-badge ${badgeCls}">${getRoleLabel(role)}</span>
                 ${isSelf ? '<span class="role-badge limited">Anda</span>' : ''}
               </div>
               <span class="team-item-email">${escapeHtml(u.email)}</span>
@@ -2402,8 +2488,14 @@
   }
 
   function openTeamModal() {
-    if (!isSuperUser()) return;
+    if (!canManageCategoriesAndTeam()) return;
+    const board = getActiveBoard();
     elTeamLocalNotice.hidden = isCloudMode;
+    if (elTeamModalRoleBadge) {
+      elTeamModalRoleBadge.textContent = isStandardUser()
+        ? `Standard User — Papan: ${board ? board.name : '-'}`
+        : 'Khusus Super User';
+    }
     resetTeamForm();
     renderTeamMembersList();
     elTeamModalBackdrop.hidden = false;
@@ -2416,11 +2508,14 @@
 
   async function handleTeamFormSubmit(e) {
     e.preventDefault();
+    const board = getActiveBoard();
     const isEdit = Boolean(elTeamEditOriginalEmail.value);
     const name = elTeamNameInput.value.trim();
     const email = elTeamEmailInput.value.trim().toLowerCase();
     const passwordInput = elTeamPasswordInput.value.trim();
-    const role = elTeamRoleSelect.value === 'super_user' ? 'super_user' : 'user';
+
+    // Standard User HANYA boleh membuat User Terbatas pada papan yang sedang aktif
+    const role = isStandardUser() ? 'user' : normalizeRole(elTeamRoleSelect.value);
 
     if (!name) {
       elTeamNameInput.focus();
@@ -2444,14 +2539,21 @@
       return;
     }
 
-    const allowedBoards =
-      role === 'super_user'
-        ? []
-        : Array.from(elTeamBoardCheckboxes.querySelectorAll('input[name="allowedBoard"]:checked')).map((el) => el.value);
-
-    if (role === 'user' && allowedBoards.length === 0) {
-      showToast('Pilih minimal 1 papan Kanban untuk User Terbatas.', 'error');
-      return;
+    let allowedBoards = [];
+    if (isStandardUser()) {
+      if (!board) {
+        showToast('Tidak ada papan aktif.', 'error');
+        return;
+      }
+      allowedBoards = [board.id];
+    } else if (role !== 'super_user') {
+      allowedBoards = Array.from(elTeamBoardCheckboxes.querySelectorAll('input[name="allowedBoard"]:checked')).map(
+        (el) => el.value
+      );
+      if (allowedBoards.length === 0) {
+        showToast('Pilih minimal 1 papan Kanban yang boleh diakses.', 'error');
+        return;
+      }
     }
 
     if (!Array.isArray(workspace.users)) workspace.users = [];
@@ -2478,6 +2580,7 @@
         role,
         allowedBoards,
         password: finalPassword,
+        createdBy: existingUser ? existingUser.createdBy || currentUser.email : currentUser.email,
         addedAt: existingUser ? existingUser.addedAt || new Date().toISOString() : new Date().toISOString()
       };
 
@@ -2797,8 +2900,14 @@
     elTabKanban.addEventListener('click', () => setActiveView('kanban'));
     elTabDashboard.addEventListener('click', () => setActiveView('dashboard'));
 
-    // Multi-Board Switcher
+    // Multi-Board Switcher (termasuk klik ikon pensil di samping nama papan aktif)
     elBoardTabsList.addEventListener('click', (e) => {
+      const renameBtn = e.target.closest('[data-rename-board-id]');
+      if (renameBtn) {
+        e.stopPropagation();
+        openBoardModal('edit');
+        return;
+      }
       const tab = e.target.closest('[data-board-id]');
       if (!tab) return;
       const nextId = tab.dataset.boardId;
@@ -2814,7 +2923,6 @@
       renderAll();
     });
 
-    elBtnRenameActiveBoard.addEventListener('click', () => openBoardModal('edit'));
     elBtnNewBoardModal.addEventListener('click', () => openBoardModal('create'));
     elBtnCloseBoardModal.addEventListener('click', closeBoardModal);
     elBtnCancelBoardModal.addEventListener('click', closeBoardModal);
@@ -2852,7 +2960,7 @@
         elTeamPasswordHint.textContent = u.password
           ? 'Password saat ini tersimpan. Isi kolom di atas (min. 6 karakter) untuk mengganti password akun ini.'
           : 'Isi kolom di atas (min. 6 karakter) untuk menetapkan password login Email/Password bagi akun ini.';
-        elTeamRoleSelect.value = u.role === 'super_user' ? 'super_user' : 'user';
+        elTeamRoleSelect.value = normalizeRole(u.role);
         elBtnTeamSubmit.textContent = 'Perbarui Akun';
         elBtnTeamCancelEdit.hidden = false;
         renderTeamBoardCheckboxes(u.allowedBoards || []);
@@ -2962,21 +3070,47 @@
     elBrandForm.addEventListener('submit', handleAddBrand);
 
     elBrandManageList.addEventListener('click', (e) => {
+      const renameBtn = e.target.closest('[data-rename-brand]');
+      if (renameBtn) {
+        const oldName = renameBtn.dataset.renameBrand;
+        const board = getActiveBoard();
+        if (!board) return;
+        const nextRaw = prompt(`Ubah nama kategori "${oldName}":`, oldName);
+        if (nextRaw === null) return;
+        const newName = nextRaw.trim().toUpperCase();
+        if (!newName || newName === oldName) return;
+        if (board.brands.some((b) => b.name === newName)) {
+          showToast(`Kategori "${newName}" sudah ada di papan ini.`, 'error');
+          return;
+        }
+        const targetBrand = board.brands.find((b) => b.name === oldName);
+        if (targetBrand) targetBrand.name = newName;
+        board.products.forEach((p) => {
+          if (p.brand === oldName) p.brand = newName;
+        });
+        if (activeBrand === oldName) activeBrand = newName;
+        persistBoard(board);
+        renderBrandManageList();
+        renderAll();
+        showToast(`Kategori "${oldName}" diubah menjadi "${newName}".`, 'success');
+        return;
+      }
+
       const delBtn = e.target.closest('[data-delete-brand]');
       if (!delBtn || delBtn.disabled) return;
       const bName = delBtn.dataset.deleteBrand;
       const board = getActiveBoard();
       if (!board) return;
       if (board.brands.length <= 1) {
-        showToast('Minimal harus ada 1 brand/kategori di papan ini.', 'error');
+        showToast('Minimal harus ada 1 kategori di papan ini.', 'error');
         return;
       }
-      if (!confirm(`Hapus "${bName}" dari papan "${board.name}"?`)) return;
+      if (!confirm(`Hapus kategori "${bName}" dari papan "${board.name}"?`)) return;
       board.brands = board.brands.filter((b) => b.name !== bName);
       persistBoard(board);
       renderBrandManageList();
       renderAll();
-      showToast(`"${bName}" dihapus dari papan "${board.name}".`);
+      showToast(`Kategori "${bName}" dihapus dari papan "${board.name}".`);
     });
 
     // Dashboard delegation

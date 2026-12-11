@@ -54,7 +54,9 @@ html, body {
 }
 
 /* Role Visibility */
-body.role-limited .super-only {
+body.role-limited .super-only,
+body.role-limited .manager-only,
+body.role-standard .super-only {
   display: none !important;
 }
 
@@ -879,6 +881,48 @@ body.role-limited .super-only {
 
 .btn-add-brand-pill:hover {
   background: #DBEAFE;
+}
+
+.btn-gear-icon {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  justify-content: center;
+  border-style: solid;
+  border-color: var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+}
+
+.btn-gear-icon:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.board-tab-rename-btn {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 0;
+  margin-left: 2px;
+  transition: all 0.14s ease;
+}
+
+.board-tab-rename-btn:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.role-badge.standard {
+  background: #FEF3C7;
+  color: #B45309;
 }
 
 .toolbar-right {

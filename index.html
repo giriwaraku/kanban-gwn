@@ -96,7 +96,7 @@
       </div>
 
       <div class="topbar-right">
-        <button type="button" class="btn btn-secondary super-only" id="btnOpenTeamModal" title="Kelola akun tim & hak akses papan">
+        <button type="button" class="btn btn-secondary manager-only" id="btnOpenTeamModal" title="Kelola akun tim & hak akses papan">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
           <span class="hide-xs">Kelola Tim</span>
         </button>
@@ -181,9 +181,6 @@
         <!-- Rendered dynamically -->
       </div>
       <div class="board-switcher-actions super-only">
-        <button type="button" class="board-action-btn board-action-icon" id="btnRenameActiveBoard" title="Ganti Nama Papan" aria-label="Ganti Nama Papan">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-        </button>
         <button type="button" class="board-action-btn board-action-primary board-action-icon" id="btnNewBoardModal" title="Tambah Papan Baru" aria-label="Tambah Papan Baru">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
         </button>
@@ -196,9 +193,11 @@
         <div class="brand-filters" id="brandFilterGroup" role="tablist" aria-label="Filter Brand">
           <!-- Rendered dynamically -->
         </div>
-        <button type="button" class="btn-add-brand-pill super-only" id="btnOpenBrandModal" title="Tambah atau kelola daftar Brand/Kategori pada papan ini">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-          <span>Kelola Brand</span>
+        <button type="button" class="btn-add-brand-pill btn-gear-icon manager-only" id="btnOpenBrandModal" title="Kelola &amp; Tambah Kategori" aria-label="Kelola &amp; Tambah Kategori">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
         </button>
       </div>
 
@@ -283,7 +282,7 @@
               <label for="fieldBrand">Brand / Kategori <span class="req">*</span></label>
               <div class="brand-select-row">
                 <select id="fieldBrand" required></select>
-                <button type="button" class="btn btn-secondary btn-sm super-only" id="btnQuickAddBrand" title="Tambah Brand / Kategori Baru">+ Baru</button>
+                <button type="button" class="btn btn-secondary btn-sm manager-only" id="btnQuickAddBrand" title="Kelola &amp; Tambah Kategori">+ Baru</button>
               </div>
             </div>
 
@@ -343,15 +342,15 @@
     </div>
   </div>
 
-  <!-- Brand Manager Modal -->
+  <!-- Category Manager Modal -->
   <div class="modal-backdrop" id="brandModalBackdrop" hidden>
     <div class="modal modal-sm" id="brandModal" role="dialog" aria-modal="true" aria-labelledby="brandModalTitle">
       <div class="modal-header">
         <div class="modal-header-left">
-          <span class="modal-stage-pill" id="brandModalBoardBadge">Pengaturan Brand / Kategori</span>
-          <h2 id="brandModalTitle">Kelola &amp; Tambah Brand / Kategori</h2>
+          <span class="modal-stage-pill" id="brandModalBoardBadge">Pengaturan Kategori</span>
+          <h2 id="brandModalTitle">Kelola &amp; Tambah Kategori</h2>
         </div>
-        <button type="button" class="icon-btn" id="btnCloseBrandModal" aria-label="Tutup jendela Brand">
+        <button type="button" class="icon-btn" id="btnCloseBrandModal" aria-label="Tutup jendela Kategori">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </div>
@@ -360,11 +359,11 @@
         <form id="brandForm" class="form-section" novalidate>
           <div class="form-section-title">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
-            <span>Tambah Brand / Kategori Baru</span>
+            <span>Tambah Kategori Baru</span>
           </div>
           <div class="form-grid">
             <div class="form-field">
-              <label for="newBrandName">Nama Brand / Kategori</label>
+              <label for="newBrandName">Nama Kategori</label>
               <input type="text" id="newBrandName" placeholder="Contoh: NOVACARE, EVENT, KOORDINASI..." required />
             </div>
             <div class="form-field">
@@ -379,7 +378,7 @@
 
         <div class="form-section">
           <div class="form-section-title">
-            <span>Daftar Terdaftar di Papan Ini</span>
+            <span>Daftar Kategori di Papan Ini</span>
             <span class="section-count" id="brandTotalCount">0</span>
           </div>
           <div class="brand-manage-list" id="brandManageList"></div>
@@ -504,7 +503,7 @@
     <div class="modal modal-md" id="teamModal" role="dialog" aria-modal="true" aria-labelledby="teamModalTitle">
       <div class="modal-header">
         <div class="modal-header-left">
-          <span class="modal-stage-pill">Khusus Super User</span>
+          <span class="modal-stage-pill" id="teamModalRoleBadge">Khusus Super User</span>
           <h2 id="teamModalTitle">Kelola Tim &amp; Hak Akses Papan</h2>
         </div>
         <button type="button" class="icon-btn" id="btnCloseTeamModal" aria-label="Tutup jendela Tim">
@@ -540,12 +539,16 @@
               </div>
               <small class="field-hint" id="teamPasswordHint">Hanya Super User yang dapat menetapkan atau mengganti password akun ini.</small>
             </div>
-            <div class="form-field form-field-full">
+            <div class="form-field form-field-full" id="teamRoleFieldWrap">
               <label for="teamRoleSelect">Peran &amp; Level Akses</label>
               <select id="teamRoleSelect">
                 <option value="user">User Terbatas — Hanya bisa mengakses papan yang dicentang</option>
-                <option value="super_user">Super User — Akses semua papan, kelola kolom, papan &amp; tim</option>
+                <option value="standard_user">Standard User — Akses papan tertentu, bisa kelola kategori &amp; tambah User Terbatas di papan tersebut</option>
+                <option value="super_user">Super User — Akses semua papan, kelola kolom, papan &amp; semua tim</option>
               </select>
+            </div>
+            <div class="form-field form-field-full" id="teamStandardScopeInfo" hidden>
+              <div class="cloud-notice" id="teamStandardScopeText"></div>
             </div>
             <div class="form-field form-field-full" id="teamAllowedBoardsWrap">
               <label>Pilih Papan Kanban yang Boleh Diakses</label>
