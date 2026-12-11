@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261211e" />
+  <link rel="stylesheet" href="styles.css?v=20261211f" />
 </head>
 <body>
   <!-- Auth Gate Screen (tampil saat Firebase aktif & belum login / belum terdaftar) -->
@@ -278,21 +278,18 @@
               <input type="text" id="fieldName" required placeholder="Contoh: Sabun Tanah, Vitamin Gel, atau nama tugas..." />
             </div>
 
-            <div class="form-field">
-              <label for="fieldBrand">Brand / Kategori <span class="req">*</span></label>
+            <div class="form-field form-field-full">
+              <label for="fieldBrand">Kategori <span class="req">*</span></label>
               <div class="brand-select-row">
                 <select id="fieldBrand" required></select>
                 <button type="button" class="btn btn-secondary btn-sm manager-only" id="btnQuickAddBrand" title="Kelola &amp; Tambah Kategori">+ Baru</button>
               </div>
             </div>
 
-            <div class="form-field">
-              <label for="fieldColumn">Kolom / Tahap Kanban</label>
-              <select id="fieldColumn"></select>
-            </div>
+            <select id="fieldColumn" hidden aria-hidden="true"></select>
 
             <div class="form-field">
-              <label for="fieldStatus">Status / Kondisi</label>
+              <label for="fieldStatus">Status</label>
               <select id="fieldStatus">
                 <option value="on_track">🟢 On Track</option>
                 <option value="perlu_perhatian">🟡 Revisi</option>
@@ -303,7 +300,7 @@
             </div>
 
             <div class="form-field">
-              <label for="fieldTargetLaunch">Target Launching / Deadline</label>
+              <label for="fieldTargetLaunch">Deadline</label>
               <input type="date" id="fieldTargetLaunch" />
             </div>
           </div>
@@ -595,8 +592,8 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 
-  <script src="firebase-config.js?v=20261211e"></script>
-  <script src="initial-data.js?v=20261211e"></script>
-  <script src="app.js?v=20261211e"></script>
+  <script src="firebase-config.js?v=20261211f"></script>
+  <script src="initial-data.js?v=20261211f"></script>
+  <script src="app.js?v=20261211f"></script>
 </body>
 </html>
