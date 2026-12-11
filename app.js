@@ -32,7 +32,7 @@
   let activeStatus = 'all';
   let searchQuery = '';
   let draggedProductId = null;
-  let modalStageNotes = {};
+  let modalNotesList = [];
   let selectedNewBrandColor = 'purple';
   let selectedNewColumnColor = '#6366F1';
   let quickBrandCallback = null;
@@ -109,9 +109,11 @@
   const fTargetLaunch = document.getElementById('fieldTargetLaunch');
   const elBtnQuickAddBrand = document.getElementById('btnQuickAddBrand');
 
-  // Stage Notes (Catatan per Kolom)
+  // Stage Notes (Catatan Manual per Kolom)
   const elStageNotesList = document.getElementById('stageNotesList');
   const elStageNotesCountBadge = document.getElementById('stageNotesCountBadge');
+  const elNewNoteColumnSelect = document.getElementById('newNoteColumnSelect');
+  const elBtnAddStageNote = document.getElementById('btnAddStageNote');
 
   // Brand Manager Modal Elements
   const elBtnOpenBrandModal = document.getElementById('btnOpenBrandModal');
@@ -434,6 +436,12 @@
   }
 
   function getLatestStageNote(product, cols = getActiveColumns()) {
+    if (Array.isArray(product.notesList) && product.notesList.length > 0) {
+      for (const n of product.notesList) {
+        const txt = String(n && n.text ? n.text : '').trim();
+        if (txt) return txt;
+      }
+    }
     const notes = product.stageNotes || {};
     const ordered = getStageColumnsDescending(product.columnId, cols, notes);
     for (const c of ordered) {
@@ -470,11 +478,41 @@
         if (val) stageNotes[k] = val;
       });
     }
-    // Migrasi otomatis catatan lama ke kolom saat ini jika stageNotes masih kosong
-    if (Object.keys(stageNotes).length === 0) {
-      const legacyNote = String(item.shortNote || item.progressNotes || item.description || '').trim();
-      if (legacyNote) {
-        stageNotes[colId] = legacyNote;
+
+    let notesList = [];
+    if (Array.isArray(item.notesList)) {
+      notesList = item.notesList
+        .filter((n) => n && typeof n === 'object')
+        .map((n) => ({
+          id: String(n.id || generateId('note')),
+          columnId: validColIds.has(n.columnId) ? n.columnId : colId,
+          text: String(n.text ?? '').trim(),
+          createdAt: n.createdAt || new Date().toISOString()
+        }))
+        .filter((n) => n.text.length > 0);
+    } else {
+      // Migrasi otomatis dari stageNotes / shortNote lama ke notesList
+      const orderedCols = getStageColumnsDescending(colId, cols, stageNotes);
+      orderedCols.forEach((c) => {
+        if (stageNotes[c.id]) {
+          notesList.push({
+            id: generateId('note'),
+            columnId: c.id,
+            text: stageNotes[c.id],
+            createdAt: item.updatedAt || new Date().toISOString()
+          });
+        }
+      });
+      if (notesList.length === 0) {
+        const legacyNote = String(item.shortNote || item.progressNotes || item.description || '').trim();
+        if (legacyNote) {
+          notesList.push({
+            id: generateId('note'),
+            columnId: colId,
+            text: legacyNote,
+            createdAt: item.updatedAt || new Date().toISOString()
+          });
+        }
       }
     }
 
@@ -491,6 +529,7 @@
       description: String(item.description || '').trim(),
       progressNotes: String(item.progressNotes || '').trim(),
       stageNotes,
+      notesList,
       hpp: item.hpp === '' || item.hpp === null || item.hpp === undefined ? null : Number(item.hpp),
       sellingPrice:
         item.sellingPrice === '' || item.sellingPrice === null || item.sellingPrice === undefined
@@ -1219,7 +1258,7 @@
       if (activeBrand !== 'ALL' && p.brand !== activeBrand) return false;
       if (activeStatus !== 'all' && p.status !== activeStatus) return false;
       if (q) {
-        const stageNoteTexts = Object.values(p.stageNotes || {}).join(' ');
+        const stageNoteTexts = (p.notesList || []).map((n) => n.text).join(' ');
         const haystack = [
           p.name,
           p.brand,
@@ -1806,12 +1845,14 @@
   function populateColumnSelect() {
     const cols = getActiveColumns();
     let idx = 0;
-    fColumn.innerHTML = cols
+    const optionsHtml = cols
       .map((c) => {
         const prefix = c.id === 'done' ? '✓' : c.id === 'cancel' ? '✕' : `${++idx}.`;
         return `<option value="${escapeHtml(c.id)}">${prefix} ${escapeHtml(c.title)}</option>`;
       })
       .join('');
+    fColumn.innerHTML = optionsHtml;
+    if (elNewNoteColumnSelect) elNewNoteColumnSelect.innerHTML = optionsHtml;
   }
 
   function populateBrandSelect(selectedName = null) {
@@ -1838,10 +1879,18 @@
 
   function renderModalStageNotes(selectedColId) {
     const cols = getActiveColumns();
-    const orderedCols = getStageColumnsDescending(selectedColId, cols, modalStageNotes);
-    elStageNotesCountBadge.textContent = `${orderedCols.length} tahap`;
+    elStageNotesCountBadge.textContent = `${modalNotesList.length} catatan`;
 
-    // Hitung nomor urut kolom workflow untuk badge angka
+    if (elNewNoteColumnSelect && selectedColId && cols.some((c) => c.id === selectedColId)) {
+      elNewNoteColumnSelect.value = selectedColId;
+    }
+
+    if (modalNotesList.length === 0) {
+      elStageNotesList.innerHTML =
+        '<div class="drive-link-empty">Belum ada catatan. Pilih kolom di atas lalu klik <strong>+ Tambah Catatan</strong>.</div>';
+      return;
+    }
+
     const colNumbers = {};
     let num = 0;
     cols.forEach((c) => {
@@ -1853,31 +1902,54 @@
       }
     });
 
-    elStageNotesList.innerHTML = orderedCols
-      .map((col, idx) => {
-        const isCurrent = col.id === selectedColId;
-        const val = modalStageNotes[col.id] || '';
-        const stepBadge = colNumbers[col.id] || String(orderedCols.length - idx);
+    elStageNotesList.innerHTML = modalNotesList
+      .map((note, idx) => {
+        const col = cols.find((c) => c.id === note.columnId) || cols[0] || {
+          id: note.columnId,
+          title: 'Catatan',
+          color: '#6366F1'
+        };
+        const isCurrent = col.id === selectedColId && idx === 0;
+        const stepBadge = colNumbers[col.id] || '•';
         return `
-          <div class="stage-note-card ${isCurrent ? 'is-current' : ''}">
+          <div class="stage-note-card ${isCurrent ? 'is-current' : ''}" data-note-card-id="${escapeHtml(note.id)}">
             <div class="stage-note-header">
               <div class="stage-note-title-wrap">
                 <span class="stage-note-num" style="background:${col.color}">${escapeHtml(stepBadge)}</span>
-                <label class="stage-note-title" for="stageNote-${escapeHtml(col.id)}">${escapeHtml(col.title)}</label>
+                <label class="stage-note-title" for="stageNote-${escapeHtml(note.id)}">${escapeHtml(col.title)}</label>
               </div>
-              ${isCurrent ? '<span class="stage-note-current-badge">Kolom Saat Ini</span>' : ''}
+              <div class="stage-note-header-actions">
+                ${isCurrent ? '<span class="stage-note-current-badge">Terbaru</span>' : ''}
+                <button type="button" class="btn-remove-link" data-delete-note-id="${escapeHtml(note.id)}" title="Hapus catatan ini" aria-label="Hapus catatan">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+                </button>
+              </div>
             </div>
             <textarea
-              id="stageNote-${escapeHtml(col.id)}"
+              id="stageNote-${escapeHtml(note.id)}"
               class="stage-note-textarea"
-              data-stage-note-col="${escapeHtml(col.id)}"
-              rows="${isCurrent ? 3 : 2}"
-              placeholder="Tulis catatan progres untuk tahap ${escapeHtml(col.title)}..."
-            >${escapeHtml(val)}</textarea>
+              data-stage-note-id="${escapeHtml(note.id)}"
+              rows="2"
+              placeholder="Tulis catatan untuk ${escapeHtml(col.title)}..."
+            >${escapeHtml(note.text || '')}</textarea>
           </div>
         `;
       })
       .join('');
+  }
+
+  function handleAddManualStageNote() {
+    const targetColId = (elNewNoteColumnSelect && elNewNoteColumnSelect.value) || fColumn.value;
+    const newNote = {
+      id: generateId('note'),
+      columnId: targetColId,
+      text: '',
+      createdAt: new Date().toISOString()
+    };
+    modalNotesList.unshift(newNote);
+    renderModalStageNotes(fColumn.value);
+    const ta = elStageNotesList.querySelector(`[data-stage-note-id="${newNote.id}"]`);
+    if (ta) ta.focus();
   }
 
   function openProductModal(productId = null, defaultColumnId = null) {
@@ -1890,7 +1962,7 @@
     const targetCol = defaultColumnId || (cols[0] ? cols[0].id : 'ideation');
 
     populateColumnSelect();
-    elModalTitle.textContent = isEdit ? 'Detail & Edit Kartu' : 'Tambah Kartu Baru';
+    elModalTitle.textContent = isEdit ? 'Detail Project' : 'Tambah Project Baru';
     elBtnDeleteProduct.hidden = !isEdit;
     elBtnDuplicateProduct.hidden = !isEdit;
 
@@ -1903,7 +1975,7 @@
       fColumn.value = product.columnId;
       fStatus.value = product.status;
       fTargetLaunch.value = product.targetLaunch || '';
-      modalStageNotes = { ...(product.stageNotes || {}) };
+      modalNotesList = (product.notesList || []).map((n) => ({ ...n }));
     } else {
       const boardBrands = getActiveBrands();
       const defaultBrand = activeBrand !== 'ALL' ? activeBrand : boardBrands[0] ? boardBrands[0].name : 'UMUM';
@@ -1913,7 +1985,7 @@
       fColumn.value = targetCol;
       fStatus.value = targetCol === 'done' ? 'done' : targetCol === 'cancel' ? 'cancel' : 'on_track';
       fTargetLaunch.value = '';
-      modalStageNotes = {};
+      modalNotesList = [];
     }
 
     updateModalStageBadge(fColumn.value);
@@ -1950,19 +2022,13 @@
     const existingObj = existingId ? board.products.find((p) => p.id === existingId) : null;
     const now = new Date().toISOString();
 
-    // Kumpulkan semua catatan dari textarea yang sedang tampil + pertahankan catatan kolom lain
-    const collectedNotes = { ...modalStageNotes };
-    elStageNotesList.querySelectorAll('[data-stage-note-col]').forEach((ta) => {
-      const colId = ta.dataset.stageNoteCol;
-      const txt = ta.value.trim();
-      if (txt) collectedNotes[colId] = txt;
-      else delete collectedNotes[colId];
+    // Sinkronkan isi textarea terbaru ke modalNotesList dan buang yang kosong
+    elStageNotesList.querySelectorAll('[data-stage-note-id]').forEach((ta) => {
+      const found = modalNotesList.find((n) => n.id === ta.dataset.stageNoteId);
+      if (found) found.text = ta.value.trim();
     });
-
-    const latestNote = getLatestStageNote(
-      { columnId: fColumn.value, stageNotes: collectedNotes },
-      board.columns
-    );
+    const cleanedNotes = modalNotesList.filter((n) => String(n.text || '').trim().length > 0);
+    const latestNote = cleanedNotes.length > 0 ? cleanedNotes[0].text : '';
 
     const payload = sanitizeProduct(
       {
@@ -1974,7 +2040,7 @@
         status: fStatus.value,
         targetLaunch: fTargetLaunch.value,
         shortNote: latestNote,
-        stageNotes: collectedNotes,
+        notesList: cleanedNotes,
         updatedBy: isCloudMode ? currentUser.name : '',
         updatedAt: now
       },
@@ -3257,10 +3323,21 @@
       }
     });
 
+    elBtnAddStageNote.addEventListener('click', handleAddManualStageNote);
+
     elStageNotesList.addEventListener('input', (e) => {
-      const ta = e.target.closest('[data-stage-note-col]');
+      const ta = e.target.closest('[data-stage-note-id]');
       if (!ta) return;
-      modalStageNotes[ta.dataset.stageNoteCol] = ta.value;
+      const found = modalNotesList.find((n) => n.id === ta.dataset.stageNoteId);
+      if (found) found.text = ta.value;
+    });
+
+    elStageNotesList.addEventListener('click', (e) => {
+      const delBtn = e.target.closest('[data-delete-note-id]');
+      if (!delBtn) return;
+      const noteId = delBtn.dataset.deleteNoteId;
+      modalNotesList = modalNotesList.filter((n) => n.id !== noteId);
+      renderModalStageNotes(fColumn.value);
     });
 
     elProductForm.addEventListener('submit', handleFormSubmit);

@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261211c" />
+  <link rel="stylesheet" href="styles.css?v=20261211d" />
 </head>
 <body>
   <!-- Auth Gate Screen (tampil saat Firebase aktif & belum login / belum terdaftar) -->
@@ -252,7 +252,7 @@
       <div class="modal-header">
         <div class="modal-header-left">
           <span class="modal-stage-pill" id="modalStageBadge">Ideation &amp; Riset Pasar</span>
-          <h2 id="modalTitle">Detail Kartu</h2>
+          <h2 id="modalTitle">Detail Project</h2>
         </div>
         <button type="button" class="icon-btn" id="btnCloseModal" aria-label="Tutup jendela">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -309,14 +309,22 @@
           </div>
         </div>
 
-        <!-- Section 2: Catatan Progres per Kolom (Terbaru di atas -> Kolom 1 di bawah) -->
+        <!-- Section 2: Catatan Manual (bisa tambah & hapus, judul sesuai nama kolom Kanban) -->
         <div class="form-section">
           <div class="form-section-title">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
             <span>Catatan</span>
-            <span class="section-count" id="stageNotesCountBadge">1 tahap</span>
+            <span class="section-count" id="stageNotesCountBadge">0 catatan</span>
           </div>
-          <p class="helper-hint">Catatan bertambah otomatis setiap berpindah kolom. Tahap saat ini berada paling atas dan tahap ke-1 di paling bawah.</p>
+
+          <div class="add-note-bar">
+            <select id="newNoteColumnSelect" aria-label="Pilih kolom untuk judul catatan"></select>
+            <button type="button" class="btn btn-secondary btn-sm" id="btnAddStageNote">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <span>Tambah Catatan</span>
+            </button>
+          </div>
+
           <div class="stage-notes-list" id="stageNotesList">
             <!-- Rendered dynamically -->
           </div>
@@ -587,8 +595,8 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 
-  <script src="firebase-config.js?v=20261211c"></script>
-  <script src="initial-data.js?v=20261211c"></script>
-  <script src="app.js?v=20261211c"></script>
+  <script src="firebase-config.js?v=20261211d"></script>
+  <script src="initial-data.js?v=20261211d"></script>
+  <script src="app.js?v=20261211d"></script>
 </body>
 </html>
