@@ -1032,11 +1032,22 @@
 
       const email = (fbUser.email || '').toLowerCase();
       try {
-        await bootstrapCloudWorkspaceIfNeeded(fbUser);
-        const userSnap = await fbDb.collection('users').doc(email).get();
+        let userSnap = await fbDb.collection('users').doc(email).get();
+        if (!userSnap.exists) {
+          // Cek apakah workspace belum pernah diinisialisasi sama sekali (login pertama Super User)
+          let bootstrapped = false;
+          try {
+            bootstrapped = await bootstrapCloudWorkspaceIfNeeded(fbUser);
+          } catch (_) {
+            bootstrapped = false;
+          }
+          if (bootstrapped) {
+            userSnap = await fbDb.collection('users').doc(email).get();
+          }
+        }
         if (!userSnap.exists) {
           showAuthScreen(
-            `Akun Google "${email}" belum terdaftar di tim. Silakan hubungi Super User agar email Anda ditambahkan ke daftar akses.`,
+            `Akun "${email}" belum terdaftar di tim. Silakan hubungi Super User agar email Anda ditambahkan ke daftar akses.`,
             true
           );
           return;
