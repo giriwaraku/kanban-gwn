@@ -7,7 +7,7 @@
 
   const STATUS_META = {
     on_track: { label: 'On Track', className: 'status-on_track' },
-    perlu_perhatian: { label: 'Perlu Perhatian', className: 'status-perlu_perhatian' },
+    perlu_perhatian: { label: 'Revisi', className: 'status-perlu_perhatian' },
     blocker: { label: 'Blocker', className: 'status-blocker' },
     done: { label: 'Done', className: 'status-done' },
     cancel: { label: 'Cancel', className: 'status-cancel' }
@@ -1369,7 +1369,7 @@
 
     let html = `<span class="summary-chip">Menampilkan ${filtered.length} dari ${prods.length} kartu</span>`;
     if (blockerCount > 0) html += `<span class="summary-chip danger">🔴 ${blockerCount} Blocker</span>`;
-    if (warnCount > 0) html += `<span class="summary-chip warn">🟡 ${warnCount} Perhatian</span>`;
+    if (warnCount > 0) html += `<span class="summary-chip warn">🟡 ${warnCount} Revisi</span>`;
     elSummaryPills.innerHTML = html;
   }
 
@@ -1591,7 +1591,7 @@
           <span class="kpi-sub">Sudah tuntas</span>
         </div>
         <div class="kpi-card kpi-issue">
-          <span class="kpi-label">Kendala / Perhatian</span>
+          <span class="kpi-label">Kendala / Revisi</span>
           <strong class="kpi-value">${issues.length}</strong>
           <span class="kpi-sub">Butuh tindak lanjut</span>
         </div>
