@@ -4,6 +4,7 @@
   const WORKSPACE_STORAGE_KEY = 'kanban_workspace_v2';
   const LEGACY_PRODUCTS_KEY = 'kanban_rnd_products_v1';
   const LEGACY_BRANDS_KEY = 'kanban_rnd_brands_v1';
+  const THEME_STORAGE_KEY = 'kanban_theme_v1';
 
   const STATUS_META = {
     on_track: { label: 'On Track', className: 'status-on_track' },
@@ -89,6 +90,7 @@
   const elBtnResetData = document.getElementById('btnResetData');
   const elImportFileInput = document.getElementById('importFileInput');
   const elBtnNewProduct = document.getElementById('btnNewProduct');
+  const elBtnToggleTheme = document.getElementById('btnToggleTheme');
 
   // Product Modal Elements
   const elModalBackdrop = document.getElementById('productModalBackdrop');
@@ -107,7 +109,6 @@
   const fColumn = document.getElementById('fieldColumn');
   const fStatus = document.getElementById('fieldStatus');
   const fTargetLaunch = document.getElementById('fieldTargetLaunch');
-  const elBtnQuickAddBrand = document.getElementById('btnQuickAddBrand');
 
   // Stage Notes (Catatan Manual per Kolom)
   const elStageNotesList = document.getElementById('stageNotesList');
@@ -3128,11 +3129,13 @@
       renderAll();
     });
 
+    // Theme Toggle (Light / Dark)
+    if (elBtnToggleTheme) {
+      elBtnToggleTheme.addEventListener('click', toggleTheme);
+    }
+
     // Brand Manager
     elBtnOpenBrandModal.addEventListener('click', () => openBrandModal());
-    elBtnQuickAddBrand.addEventListener('click', () => {
-      openBrandModal((newBrandName) => populateBrandSelect(newBrandName));
-    });
     elBtnCloseBrandModal.addEventListener('click', closeBrandModal);
     elBtnDoneBrandModal.addEventListener('click', closeBrandModal);
     elBrandModalBackdrop.addEventListener('click', (e) => {
@@ -3345,8 +3348,41 @@
     elBtnDuplicateProduct.addEventListener('click', handleDuplicateProduct);
   }
 
+  // ================= THEME (LIGHT / DARK) =================
+  function applyTheme(theme) {
+    const isDark = theme === 'dark';
+    document.body.classList.toggle('dark-mode', isDark);
+    if (elBtnToggleTheme) {
+      const moon = elBtnToggleTheme.querySelector('.icon-moon');
+      const sun = elBtnToggleTheme.querySelector('.icon-sun');
+      if (moon) moon.hidden = isDark;
+      if (sun) sun.hidden = !isDark;
+      elBtnToggleTheme.title = isDark ? 'Ganti ke Mode Terang' : 'Ganti ke Mode Gelap';
+    }
+  }
+
+  function initTheme() {
+    try {
+      const saved = localStorage.getItem(THEME_STORAGE_KEY);
+      if (saved === 'dark' || saved === 'light') {
+        applyTheme(saved);
+        return;
+      }
+    } catch (_) {}
+    applyTheme('light');
+  }
+
+  function toggleTheme() {
+    const next = document.body.classList.contains('dark-mode') ? 'light' : 'dark';
+    applyTheme(next);
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, next);
+    } catch (_) {}
+  }
+
   // ================= INIT =================
   function init() {
+    initTheme();
     bindEvents();
     if (hasValidFirebaseConfig()) {
       initFirebaseMode();
