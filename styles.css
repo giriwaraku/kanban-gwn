@@ -84,15 +84,19 @@ body.role-limited .super-only {
 }
 
 .auth-logo {
-  width: 56px;
-  height: 56px;
-  margin: 0 auto 16px;
-  border-radius: 16px;
-  background: linear-gradient(135deg, #2563EB 0%, #4F46E5 100%);
-  color: #FFFFFF;
+  width: 60px;
+  height: 60px;
+  margin: 0 auto 14px;
+  border-radius: 14px;
+  background: transparent;
   display: grid;
   place-items: center;
-  box-shadow: 0 10px 22px rgba(37, 99, 235, 0.28);
+}
+
+.auth-logo img {
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
 }
 
 .auth-card h1 {
@@ -385,15 +389,19 @@ body.role-limited .super-only {
 }
 
 .app-logo {
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, #2563EB 0%, #4F46E5 100%);
-  color: #FFFFFF;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  background: transparent;
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  box-shadow: 0 4px 10px rgba(37, 99, 235, 0.25);
+}
+
+.app-logo img {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
 }
 
 .brand-heading {
@@ -616,6 +624,13 @@ body.role-limited .super-only {
   background: #DBEAFE;
   color: var(--accent-hover);
   border-color: var(--accent-hover);
+}
+
+.board-action-icon {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  justify-content: center;
 }
 
 /* ================= BUTTONS ================= */

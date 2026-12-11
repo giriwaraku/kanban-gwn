@@ -1,17 +1,17 @@
 {
-  "name": "Kanban R&D Produk & Tugas",
-  "short_name": "Kanban R&D",
-  "description": "Aplikasi Kanban Riset & Pengembangan Produk serta Manajemen Tugas dengan sinkronisasi real-time.",
+  "name": "GIRI WARA",
+  "short_name": "GIRI WARA",
+  "description": "Aplikasi Kanban & Dashboard GIRI WARA dengan sinkronisasi real-time.",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#F4F6F9",
-  "theme_color": "#2563EB",
+  "theme_color": "#EA7E14",
   "orientation": "any",
   "icons": [
     {
-      "src": "icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "logo-gw.png",
+      "sizes": "512x512",
+      "type": "image/png",
       "purpose": "any maskable"
     }
   ]

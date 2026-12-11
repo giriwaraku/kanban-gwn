@@ -58,7 +58,6 @@
 
   // DOM Elements: Header & Views
   const elWorkspaceTitle = document.getElementById('workspaceTitle');
-  const elWorkspaceSubtitle = document.getElementById('workspaceSubtitle');
   const elBtnRenameWorkspace = document.getElementById('btnRenameWorkspace');
 
   const elBoardContainer = document.getElementById('boardContainer');
@@ -532,8 +531,8 @@
     }
 
     return {
-      workspaceName: 'Kanban R&D Produk',
-      workspaceSubtitle: 'Pipeline Riset & Pengembangan Produk',
+      workspaceName: 'GIRI WARA',
+      workspaceSubtitle: '',
       activeBoardId: 'board-rnd',
       users: defaultUsers,
       boards: [
@@ -602,8 +601,9 @@
 
           delete parsed.brands;
           parsed.users = Array.isArray(parsed.users) ? parsed.users : [];
-          parsed.workspaceName = String(parsed.workspaceName || 'Kanban R&D Produk').trim();
-          parsed.workspaceSubtitle = String(parsed.workspaceSubtitle || 'Pipeline Riset & Pengembangan Produk').trim();
+          const loadedName = String(parsed.workspaceName || 'GIRI WARA').trim();
+          parsed.workspaceName = loadedName === 'Kanban R&D Produk' ? 'GIRI WARA' : loadedName;
+          parsed.workspaceSubtitle = '';
           return parsed;
         }
       }
@@ -850,8 +850,9 @@
         (doc) => {
           if (doc.exists) {
             const d = doc.data();
-            workspace.workspaceName = d.workspaceName || 'Kanban R&D Produk';
-            workspace.workspaceSubtitle = d.workspaceSubtitle || 'Pipeline Riset & Pengembangan Produk';
+            const cloudName = String(d.workspaceName || 'GIRI WARA').trim();
+            workspace.workspaceName = cloudName === 'Kanban R&D Produk' ? 'GIRI WARA' : cloudName;
+            workspace.workspaceSubtitle = '';
             renderWorkspaceHeader();
           }
         },
@@ -1201,9 +1202,8 @@
   // ================= RENDERING =================
   function renderWorkspaceHeader() {
     const board = getActiveBoard();
-    elWorkspaceTitle.textContent = workspace.workspaceName;
-    elWorkspaceSubtitle.textContent = board ? board.description || workspace.workspaceSubtitle : workspace.workspaceSubtitle;
-    document.title = board ? `${workspace.workspaceName} — ${board.name}` : workspace.workspaceName;
+    elWorkspaceTitle.textContent = workspace.workspaceName || 'GIRI WARA';
+    document.title = board ? `${workspace.workspaceName || 'GIRI WARA'} — ${board.name}` : workspace.workspaceName || 'GIRI WARA';
   }
 
   function renderBoardTabs() {
@@ -1353,18 +1353,6 @@
       attachColumnDragEvents(colEl, cardsContainer, col.id);
       elBoard.appendChild(colEl);
     });
-
-    if (isSuperUser()) {
-      const addColBtn = document.createElement('button');
-      addColBtn.type = 'button';
-      addColBtn.className = 'add-column-ghost';
-      addColBtn.innerHTML = `
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-        <span>Tambah / Kelola Kolom</span>
-      `;
-      addColBtn.addEventListener('click', openColumnModal);
-      elBoard.appendChild(addColBtn);
-    }
   }
 
   function createCardElement(product) {
@@ -1410,19 +1398,18 @@
             </div>`
           : ''
       }
-      <div class="card-meta">
-        <div class="meta-badges">
-          ${
-            launchInfo
-              ? `<span class="mini-tag ${launchInfo.cls}" title="Target Launching / Deadline">
+      ${
+        launchInfo
+          ? `<div class="card-meta">
+              <div class="meta-badges">
+                <span class="mini-tag ${launchInfo.cls}" title="Target Launching / Deadline">
                   <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
                   ${escapeHtml(launchInfo.text)}
-                </span>`
-              : ''
-          }
-        </div>
-        ${product.updatedBy ? `<span class="card-updated-by" style="margin-top:0;">${escapeHtml(product.updatedBy)}</span>` : ''}
-      </div>
+                </span>
+              </div>
+            </div>`
+          : ''
+      }
     `;
 
     card.addEventListener('click', () => openProductModal(product.id));
